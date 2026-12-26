@@ -18,8 +18,8 @@ export interface AppDeps {
   limiters: Record<'read' | 'write' | 'newSession', RateLimiter>;
   sessionTtlMs: number;
   publicOrigin: string;
-  /** Адреса прокси, которым верим в X-Forwarded-For. Пусто — не верим никому. */
-  trustedProxies: string[];
+  /** Прокси, которым верим в X-Forwarded-For: их адреса или число узлов перед приложением. Пусто — не верим никому. */
+  trustedProxies: string[] | number;
   /** Папка со сборкой интерфейса; null — только API. */
   webRoot: string | null;
   logger: LoggerOptions | false;
@@ -33,7 +33,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     logger: deps.logger,
     logController: new LogController({ disableRequestLogging: true, requestIdLogLabel: 'requestId' }), // своя строка на запрос — ниже
     genReqId: () => randomUUID(),
-    trustProxy: deps.trustedProxies.length > 0 ? deps.trustedProxies : false,
+    trustProxy: trustOf(deps.trustedProxies),
     bodyLimit: BODY_LIMIT,
     frameworkErrors: (error, _request, reply) => {
       setApiHeaders(reply);
@@ -52,6 +52,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(apiRoutes, { prefix: '/api', deps });
   if (deps.webRoot !== null) await app.register(staticSite, { root: deps.webRoot });
   return app;
+}
+
+function trustOf(proxies: AppDeps['trustedProxies']) {
+  if (typeof proxies === 'number') return (_address: string, hop: number) => hop < proxies;
+  return proxies.length > 0 ? proxies : false;
 }
 
 async function apiRoutes(api: FastifyInstance, { deps }: { deps: AppDeps }) {

@@ -29,11 +29,14 @@ function isAddressOrSubnet(value: string): boolean {
   }
 }
 
-const proxies = v.pipe(
-  v.optional(v.string(), ''),
+const proxyList = v.pipe(
+  v.string(),
   v.transform((s) => s.split(',').map((p) => p.trim()).filter(Boolean)),
   v.array(v.pipe(v.string(), v.check(isAddressOrSubnet))),
 );
+/** Число узлов — для площадок, где адреса прокси заранее не известны. */
+const proxyHops = v.pipe(v.string(), v.regex(/^[1-5]$/), v.transform(Number));
+const proxies = v.optional(v.union([proxyHops, proxyList]), '');
 
 const Env = v.object({
   DATABASE_URL: postgresUrl,

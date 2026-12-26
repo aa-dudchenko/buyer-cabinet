@@ -115,7 +115,7 @@ describe('лимиты', () => {
   });
 
   it('X-Forwarded-For учитывается только от доверенного прокси', async () => {
-    const keysSeen = async (trustedProxies: string[]) => {
+    const keysSeen = async (trustedProxies: string[] | number) => {
       const keys: string[] = [];
       const app = await h.startApp({ trustedProxies, limiters: { read: { hit: async (k) => keys.push(k) > 0 }, write: unlimited, newSession: unlimited } });
       await h.visitor(app).get(ORDER, { 'x-forwarded-for': '198.51.100.1, 203.0.113.7' });
@@ -125,6 +125,9 @@ describe('лимиты', () => {
     expect(await keysSeen(['10.0.0.0/8'])).toEqual(['127.0.0.1']);
     // берётся адрес, который добавил сам прокси, а не то, что прислал клиент левее
     expect(await keysSeen(['127.0.0.1'])).toEqual(['203.0.113.7']);
+    // два узла, как на Railway: правый адрес — узел площадки, левее него — посетитель
+    expect(await keysSeen(1)).toEqual(['203.0.113.7']);
+    expect(await keysSeen(2)).toEqual(['198.51.100.1']);
   });
 
   it('число действий в одной сессии ограничено', async () => {

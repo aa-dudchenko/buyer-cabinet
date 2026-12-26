@@ -15,6 +15,7 @@ describe('настройки', () => {
   it('значения по умолчанию безопасны; пустая переменная — то же, что её отсутствие', () => {
     expect(loadConfig({ ...valid, TRUSTED_PROXIES: '', PORT: '' })).toMatchObject({ port: 8787, host: '127.0.0.1', trustedProxies: [], sessionTtlMs: 86_400_000 });
     expect(loadConfig({ ...valid, TRUSTED_PROXIES: '127.0.0.1, 10.0.0.0/8,::1' }).trustedProxies).toEqual(['127.0.0.1', '10.0.0.0/8', '::1']);
+    expect(loadConfig({ ...valid, TRUSTED_PROXIES: '2' }).trustedProxies).toBe(2);
   });
 
   it('ошибка называет переменную, но не показывает значение', () => {
@@ -30,7 +31,7 @@ describe('настройки', () => {
     const secret = message({ ...valid, DATABASE_URL: 'mysql://u:hunter2@db/x' });
     expect(secret).toContain('DATABASE_URL');
     expect(secret).not.toContain('hunter2');
-    for (const bad of [{ PORT: '0' }, { PORT: '80a' }, { PUBLIC_ORIGIN: 'https://cabinet.example/' }, { PUBLIC_ORIGIN: 'cabinet.example' }, { TRUSTED_PROXIES: 'true' }, { TRUSTED_PROXIES: '0.0.0.0/0' }, { TRUSTED_PROXIES: '10.0.0.0/40' }, { LOG_LEVEL: 'loud' }]) {
+    for (const bad of [{ PORT: '0' }, { PORT: '80a' }, { PUBLIC_ORIGIN: 'https://cabinet.example/' }, { PUBLIC_ORIGIN: 'cabinet.example' }, { TRUSTED_PROXIES: 'true' }, { TRUSTED_PROXIES: '0' }, { TRUSTED_PROXIES: '99' }, { TRUSTED_PROXIES: '0.0.0.0/0' }, { TRUSTED_PROXIES: '10.0.0.0/40' }, { LOG_LEVEL: 'loud' }]) {
       expect(message({ ...valid, ...bad })).toContain(Object.keys(bad)[0]);
     }
     expect(() => loadMigrationConfig({ MIGRATION_DATABASE_URL: valid.DATABASE_URL, APP_DB_ROLE: 'x; DROP' })).toThrow(/APP_DB_ROLE/);
