@@ -1,25 +1,26 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4173;
+const LIVE = 'http://localhost:8788/';
+const STATIC = 'http://localhost:4173/';
+const external = process.env.E2E_BASE_URL; // проверка уже опубликованной версии
 
 export default defineConfig({
   testDir: 'e2e',
   timeout: 30_000,
+  fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
-  use: {
-    baseURL: process.env.E2E_BASE_URL ?? `http://localhost:${PORT}/`,
-    locale: 'ru-RU',
-    timezoneId: 'Europe/Moscow',
-    // локально можно указать уже установленный Chromium: CHROME_EXE=/path/to/chrome
-    launchOptions: process.env.CHROME_EXE ? { executablePath: process.env.CHROME_EXE } : {},
-  },
+  use: { locale: 'ru-RU', timezoneId: 'Europe/Moscow', trace: 'retain-on-failure' },
+  // Одни и те же сценарии проходят на Worker'е с D1 и на чистой статике без API
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'mobile', use: { ...devices['Pixel 7'] } },
+    { name: 'live-desktop', use: { ...devices['Desktop Chrome'], baseURL: external ?? LIVE } },
+    { name: 'live-mobile', use: { ...devices['Pixel 7'], baseURL: external ?? LIVE } },
+    ...(external ? [] : [{ name: 'static-desktop', use: { ...devices['Desktop Chrome'], baseURL: STATIC } }]),
   ],
-  // Без E2E_BASE_URL тестируем собранную версию (dist) — ровно то, что уходит на хостинг
-  webServer: process.env.E2E_BASE_URL
+  webServer: external
     ? undefined
-    : { command: `npx vite preview --port ${PORT} --strictPort`, port: PORT, reuseExistingServer: !process.env.CI },
+    : [
+        { command: 'pnpm --filter @bc/api run e2e', url: `${LIVE}api/health`, reuseExistingServer: false, timeout: 90_000 },
+        { command: 'pnpm --filter @bc/web exec vite preview --port 4173 --strictPort', url: STATIC, reuseExistingServer: false },
+      ],
 });

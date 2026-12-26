@@ -1,0 +1,44 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "buyer-cabinet",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  "workers_dev": true,
+  "preview_urls": false,
+
+  // Один Worker отдаёт и SPA, и API: общий origin → httpOnly-cookie без CORS.
+  // Статика обслуживается мимо кода Worker'а, он запускается только на /api/*.
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"],
+    "not_found_handling": "none"
+  },
+
+  // database_id подставляется после `wrangler d1 create buyer-cabinet` (см. README)
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "buyer-cabinet",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  "ratelimits": [
+    { "name": "READ_LIMITER", "namespace_id": "8539331", "simple": { "limit": 120, "period": 60 } },
+    { "name": "WRITE_LIMITER", "namespace_id": "8539332", "simple": { "limit": 40, "period": 60 } },
+    { "name": "SESSION_LIMITER", "namespace_id": "8539333", "simple": { "limit": 10, "period": 60 } }
+  ],
+
+  // Очистка истёкших демо-сессий
+  "triggers": { "crons": ["17 * * * *"] },
+
+  "vars": {
+    "SESSION_TTL_HOURS": 24,
+    // бесплатный тариф D1 — 100 000 записанных строк в сутки; останавливаемся раньше
+    "DAILY_WRITE_BUDGET": 80000
+  },
+
+  "observability": { "enabled": true }
+}

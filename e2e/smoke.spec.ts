@@ -1,52 +1,118 @@
-import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test as base, type Page } from '@playwright/test';
 
-const rub = (s: string) => s.replace(/[  ]/g, ' ');
+// у каждого теста свой «IP», чтобы параллельные тесты не делили один rate limit
+const test = base.extend({
+  extraHTTPHeaders: async ({}, use) => {
+    const octet = () => Math.floor(Math.random() * 254) + 1;
+    await use({ 'CF-Connecting-IP': `10.${octet()}.${octet()}.${octet()}` });
+  },
+});
+
+const STATES = ['received', 'matching', 'decision', 'invoiced', 'verifying', 'assembling', 'shipped', 'completed'];
+const rub = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ');
+const title = (page: Page) => page.locator('#status-title');
+const isLive = () => test.info().project.name.startsWith('live');
 
 test('исходное состояние: номер, статусы, итог 131 786 ₽', async ({ page }) => {
   await page.goto('./');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('853933');
-  await expect(page.locator('#status-title')).toHaveText('Счёт выставлен — можно оплачивать');
+  await expect(title(page)).toHaveText('Счёт выставлен — можно оплачивать');
   expect(rub(await page.getByTestId('order-total').innerText())).toBe('131 786 ₽');
   expect(rub(await page.getByTestId('items-total').innerText())).toBe('131 786 ₽');
   await expect(page.getByTestId('item-10')).toContainText('Ищем подходящий товар');
   await expect(page.getByTestId('item-10')).toContainText('не входит в итог');
+  await expect(page.getByTestId('demo-mode')).toHaveText(isLive() ? 'Данные на сервере' : 'Работает в браузере, без сервера');
 });
 
-test('кнопка «Скачать счёт» отдаёт настоящий PDF', async ({ page, request }) => {
+test('кнопка «Скачать счёт» отдаёт настоящий PDF', async ({ page }) => {
   await page.goto('./');
-  const link = page.getByTestId('invoice-download').first();
-  const href = await link.getAttribute('href');
-  expect(href).toBeTruthy();
-
-  const response = await request.get(new URL(href!, page.url()).toString());
-  expect(response.ok()).toBe(true);
-  const body = await response.body();
-  expect(body.subarray(0, 5).toString()).toBe('%PDF-');
-
-  const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('invoice-download').first().click()]);
   expect(download.suggestedFilename()).toBe('invoice-DEMO-853933.pdf');
+  const chunks: Buffer[] = [];
+  for await (const chunk of await download.createReadStream()) chunks.push(chunk as Buffer);
+  expect(Buffer.concat(chunks).subarray(0, 5).toString()).toBe('%PDF-');
 });
 
-test('покупатель отвечает на вопрос и сообщает об оплате — статус меняется', async ({ page }) => {
+test('ответ и оплата сохраняются после перезагрузки', async ({ page }) => {
   await page.goto('./?state=decision');
-  await expect(page.locator('#status-title')).toHaveText('Нужен ваш ответ, чтобы продолжить');
+  await expect(title(page)).toHaveText('Нужен ваш ответ, чтобы продолжить');
+  await expect(page).not.toHaveURL(/state=/);
   await expect(page.getByTestId('invoice-download')).toHaveCount(0);
 
-  await page.getByRole('button', { name: /Да, выставить счёт/ }).click();
-  await expect(page.locator('#status-title')).toHaveText('Счёт выставлен — можно оплачивать');
-  await expect(page).not.toHaveURL(/state=/);
+  await page.getByRole('button', { name: /Нет, дождаться/ }).click();
+  await expect(title(page)).toHaveText('Ищем оставшиеся товары');
+  await page.getByRole('button', { name: /Выставить счёт на 9/ }).click();
+  await expect(title(page)).toHaveText('Счёт выставлен — можно оплачивать');
+  await page.getByRole('button', { name: 'Сообщить об оплате' }).click();
+  await expect(title(page)).toHaveText('Проверяем поступление оплаты');
+
+  await page.reload();
+  await expect(title(page)).toHaveText('Проверяем поступление оплаты');
+});
+
+test('действия менеджера доводят заявку до конца', async ({ page }) => {
+  await page.goto('./?state=verifying');
+  for (const [action, expected] of [
+    ['Подтвердить оплату', 'Оплата получена — комплектуем заказ'],
+    ['Отгрузить', 'Заказ в пути'],
+    ['Исключить позицию 10', 'Заказ в пути'],
+    ['Отметить доставку', 'Заказ выполнен'],
+  ] as const) {
+    await page.getByRole('button', { name: action }).click();
+    await expect(title(page)).toHaveText(expected);
+  }
+  await expect(page.getByTestId('item-10')).toContainText('не оплачивается');
+  await expect(page.getByRole('group', { name: 'Действия за менеджера' })).toHaveCount(0);
+});
+
+test('две вкладки: действие на устаревшем экране не проходит молча', async ({ page, context }) => {
+  test.skip(!isLive(), 'общее состояние вкладок есть только на сервере');
+  await page.goto('./?state=invoiced');
+  await page.getByRole('button', { name: 'Подбор', exact: false }).first().click();
+  await page.getByRole('button', { name: /Счёт$/ }).click();
+  await expect(title(page)).toHaveText('Счёт выставлен — можно оплачивать');
+  const second = await context.newPage();
+  await second.goto('./');
+  await second.getByRole('button', { name: 'Подтвердить оплату' }).click();
+  await expect(title(second)).toHaveText('Оплата получена — комплектуем заказ');
 
   await page.getByRole('button', { name: 'Сообщить об оплате' }).click();
-  await expect(page.locator('#status-title')).toHaveText('Проверяем поступление оплаты');
-  await expect(page).toHaveURL(/state=verifying/);
+  await expect(page.getByText('Заявка успела измениться')).toBeVisible();
+  await expect(title(page)).toHaveText('Оплата получена — комплектуем заказ');
 });
 
-test('все демо-состояния открываются без ошибок', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  for (const state of ['received', 'matching', 'decision', 'invoiced', 'verifying', 'assembling', 'shipped', 'completed']) {
-    await page.goto(`./?state=${state}`);
-    await expect(page.locator('#status-title')).not.toBeEmpty();
-  }
-  expect(errors).toEqual([]);
+test('API пропал посреди работы: покупатель видит ошибку, демо продолжает работать', async ({ page }) => {
+  test.skip(!isLive(), 'проверяем отказ сервера');
+  await page.goto('./');
+  await expect(page.getByTestId('demo-mode')).toHaveText('Данные на сервере');
+  await page.route('**/api/**', (r) => r.abort());
+  await page.getByRole('button', { name: 'Сообщить об оплате' }).click();
+  await expect(page.getByText('Нет связи с сервером')).toBeVisible();
+  await expect(title(page)).toHaveText('Счёт выставлен — можно оплачивать');
+
+  await page.getByRole('button', { name: /В доставке/ }).click();
+  await expect(title(page)).toHaveText('Заказ в пути');
+  await expect(page.getByTestId('demo-mode')).toHaveText('Работает в браузере, без сервера');
+  await page.unroute('**/api/**');
+  await page.getByRole('button', { name: 'Подключиться' }).click();
+  await expect(page.getByTestId('demo-mode')).toHaveText('Данные на сервере');
 });
+
+for (const state of STATES) {
+  test(`состояние ${state}: без ошибок, без горизонтальной прокрутки, доступность`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => {
+      // на статике ответ /api — ожидаемый промах, после которого включается локальный режим
+      if (m.type() === 'error' && (isLive() || !/Failed to load resource/.test(m.text()))) errors.push(m.text());
+    });
+    await page.goto(`./?state=${state}`);
+    await expect(page).not.toHaveURL(/state=/);
+    await expect(page.getByRole('button', { disabled: false }).first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}

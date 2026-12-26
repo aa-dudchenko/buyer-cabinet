@@ -1,5 +1,5 @@
-# Проверки на каждый push/PR; публикация на GitHub Pages — только из main.
-name: CI · Deploy to GitHub Pages
+# Проверки — на каждый push и PR. Публикация — только из main и только после всех проверок.
+name: CI
 
 on:
   push:
@@ -9,50 +9,71 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6 # версия pnpm берётся из packageManager в package.json
-
+      - uses: pnpm/action-setup@v6 # версия pnpm — из packageManager в package.json
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
-
       - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
 
-      - name: Unit-тесты (суммы, статусы, сценарии)
-        run: pnpm test
-
-      - name: Typecheck + сборка
-        run: pnpm build
-
-      - name: E2E по собранной версии
-        run: |
-          pnpm exec playwright install --with-deps chromium
-          pnpm test:e2e
-
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: dist
-
-  deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
+  # Основная версия: SPA + API + D1. Включается переменной репозитория CLOUDFLARE_DEPLOY=true
+  worker:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_DEPLOY == 'true'
+    needs: check
     runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run deploy # сборка → миграции D1 → Worker
+
+  # Зеркало: та же сборка без сервера, заявка работает в браузере
+  pages:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          VITE_API: 'off'
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: apps/web/dist
       - id: deployment
         uses: actions/deploy-pages@v5
