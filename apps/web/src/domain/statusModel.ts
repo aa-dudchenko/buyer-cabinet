@@ -180,9 +180,7 @@ export function describeStatus(s: OrderSnapshot): StatusCopy {
 
     case 'invoiced': {
       const inv = s.invoice!;
-      const rest = searching.length
-        ? ` ${capitalize(quoted(searching))} ещё ищем — на ${searching.length > 1 ? 'них' : 'неё'} выставим отдельный счёт, сумма этого счёта не изменится.`
-        : '';
+      const rest = searching.length ? ` ${capitalize(quoted(searching))} ещё ищем.` : '';
       if (s.payment === 'verifying') {
         return {
           tone: 'info',

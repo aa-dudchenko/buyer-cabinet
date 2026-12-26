@@ -1,227 +1,133 @@
 <script setup lang="ts">
-import { Check } from '@lucide/vue';
 import { computed } from 'vue';
-import { STAGES, buildStages, type StageState } from '../domain/statusModel';
+import { buildStages, type StageState } from '../domain/statusModel';
 import type { OrderSnapshot } from '../domain/types';
 
+/** Ход заявки — одна линия из шести отрезков. На телефоне подписан только текущий. */
 const props = defineProps<{ s: OrderSnapshot }>();
+
 const stages = computed(() => buildStages(props.s));
 
 const isCurrent = (state: StageState) => state === 'current' || state === 'attention';
-const srState = (state: StageState) => (state === 'done' ? ' — пройден' : state === 'upcoming' ? ' — впереди' : ' — текущий этап');
+const SR_STATE: Record<StageState, string> = {
+  done: ' — пройден',
+  current: ' — текущий этап',
+  attention: ' — текущий этап, ждём вас',
+  upcoming: ' — впереди',
+};
 </script>
 
 <template>
-  <div class="stepper-wrap">
-    <h3 class="visually-hidden">Этапы обработки заявки</h3>
-    <ol class="stepper">
-      <li
-        v-for="(stage, i) in stages"
-        :key="stage.id"
-        class="stepper__item"
-        :class="`is-${stage.state}`"
-        :aria-current="isCurrent(stage.state) ? 'step' : undefined"
-      >
-        <span class="stepper__marker" aria-hidden="true">
-          <Check v-if="stage.state === 'done'" :size="14" :stroke-width="3" />
-          <template v-else-if="stage.state === 'attention'">!</template>
-          <template v-else>{{ i + 1 }}</template>
-        </span>
-        <span class="stepper__text">
-          <span class="stepper__label">{{ stage.label }}</span>
-          <span v-if="stage.note" class="stepper__note">{{ stage.note }}</span>
-          <span class="visually-hidden">{{ srState(stage.state) }}</span>
-        </span>
-      </li>
-    </ol>
-
-    <details class="stepper__help">
-      <summary>Как проходит заявка</summary>
-      <ol>
-        <li v-for="stage in STAGES" :key="stage.id">
-          <b>{{ stage.label }}.</b> {{ stage.description }}
-        </li>
-      </ol>
-      <p>
-        Оплата идёт отдельно от обработки: счёт можно скачать сразу после выставления, а комплектация начинается, когда деньги
-        поступили. Если какая-то позиция ещё в подборе, на неё выставляется отдельный счёт — оплаченный счёт не меняется.
-      </p>
-    </details>
-  </div>
+  <ol class="stepper" aria-label="Этапы заявки">
+    <li
+      v-for="(stage, i) in stages"
+      :key="stage.id"
+      class="stage"
+      :class="`is-${stage.state}`"
+      :aria-current="isCurrent(stage.state) ? 'step' : undefined"
+    >
+      <span class="stage__text">
+        <span v-if="isCurrent(stage.state)" class="stage__count">Этап {{ i + 1 }} из {{ stages.length }}: </span>
+        <span class="stage__label">{{ stage.label }}</span>
+        <span class="visually-hidden">{{ SR_STATE[stage.state] }}</span>
+        <span v-if="stage.note" class="stage__note">{{ stage.note }}</span>
+      </span>
+    </li>
+  </ol>
 </template>
 
 <style scoped>
-.stepper-wrap {
-  margin-top: auto;
-  padding: 22px 24px 16px;
-  border-top: 1px solid var(--border);
-  background: linear-gradient(var(--surface-2), var(--surface));
-}
-
 .stepper {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.stepper__item {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 8px;
-  padding: 0 4px;
-  --line: var(--border-strong);
-}
-
-/* соединительная линия к предыдущему этапу */
-.stepper__item + .stepper__item::before {
-  content: '';
-  position: absolute;
-  top: 13px;
-  right: calc(50% + 18px);
-  left: calc(-50% + 18px);
-  height: 2px;
-  border-radius: 2px;
-  background: var(--line);
-}
-
-.stepper__item.is-done + .stepper__item::before,
-.stepper__item.is-done + .stepper__item.is-done::before {
-  --line: var(--success);
-}
-
-.stepper__marker {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  font-size: 13px;
-  font-weight: 700;
-  background: var(--surface);
-  border: 2px solid var(--border-strong);
-  color: var(--text-3);
-  position: relative;
-  z-index: 1;
-}
-
-.is-done .stepper__marker {
-  background: var(--success);
-  border-color: var(--success);
-  color: #fff;
-}
-
-.is-current .stepper__marker {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #fff;
-  box-shadow: 0 0 0 5px var(--primary-soft);
-}
-
-.is-attention .stepper__marker {
-  background: var(--warning);
-  border-color: var(--warning);
-  color: #fff;
-  box-shadow: 0 0 0 5px #fdecc8;
-}
-
-.stepper__text {
-  display: grid;
   gap: 2px;
 }
 
-.stepper__label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-2);
-  line-height: 1.3;
+.stage {
+  padding-top: var(--sp-2);
+  padding-right: var(--sp-2);
+  border-top: 6px solid var(--line);
+  color: var(--ink-3);
+  transition: border-color var(--transition);
 }
 
-.is-current .stepper__label,
-.is-attention .stepper__label {
-  color: var(--text);
-  font-weight: 700;
+.stage.is-done {
+  border-color: var(--done);
+  color: var(--ink-2);
 }
 
-.is-upcoming .stepper__label {
-  color: var(--text-3);
-  font-weight: 500;
+.stage.is-current {
+  border-color: var(--ink);
+  color: var(--ink);
 }
 
-.stepper__note {
-  font-size: 12px;
-  color: var(--text-3);
+.stage.is-attention {
+  border-color: var(--accent);
+  color: var(--ink);
 }
 
-.is-attention .stepper__note {
-  color: var(--warning-text);
-  font-weight: 600;
+.stage__label {
+  display: block;
 }
 
-
-.stepper__help {
-  margin-top: 16px;
-  font-size: 14px;
-  color: var(--text-2);
+.is-current .stage__label,
+.is-attention .stage__label {
+  font-weight: var(--fw-bold);
 }
 
-.stepper__help summary {
-  cursor: pointer;
-  color: var(--primary);
-  font-weight: 600;
-  width: fit-content;
-  border-radius: 6px;
+.stage__note {
+  display: block;
+  font-size: var(--fs-s);
+  color: var(--ink-3);
 }
 
-.stepper__help ol {
-  margin: 10px 0 8px;
-  padding-left: 20px;
-  display: grid;
-  gap: 4px;
+.is-attention .stage__note {
+  color: var(--accent);
 }
 
-.stepper__help b {
-  color: var(--text);
+@media (min-width: 720px) {
+  .stage__count {
+    display: none;
+  }
 }
 
-/* Вертикальный степпер на узких экранах */
-@media (max-width: 760px) {
-  .stepper-wrap {
-    padding: 18px 18px 14px;
+@media (min-width: 720px) and (max-width: 1039px) {
+  .stage {
+    padding-right: 2px; /* больше нельзя: иначе «Комплектация» не помещается в свой отрезок */
+  }
+}
+
+@media (max-width: 719px) {
+  .stepper:has(.is-current, .is-attention) {
+    padding-bottom: 28px;
   }
 
-  .stepper {
-    grid-template-columns: 1fr;
-    gap: 14px;
+  /* остальные этапы остаются для скринридера и в справке «Как проходит заявка» */
+  .stage__text {
+    position: absolute;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
-  .stepper__item {
-    flex-direction: row;
-    align-items: flex-start;
-    text-align: left;
-    gap: 12px;
-    padding: 0;
+  .is-current .stage__text,
+  .is-attention .stage__text {
+    width: 100%;
+    height: auto;
+    clip-path: none;
   }
 
-  .stepper__item + .stepper__item::before {
-    top: -14px;
-    bottom: auto;
-    left: 13px;
-    right: auto;
-    width: 2px;
-    height: 14px;
+  .is-current :is(.stage__label, .stage__note),
+  .is-attention :is(.stage__label, .stage__note) {
+    display: inline;
   }
 
-  .stepper__text {
-    padding-top: 3px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 8px;
-    align-items: baseline;
+  .stage__note::before {
+    content: ' · ';
   }
 }
 </style>

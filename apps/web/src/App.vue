@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { Decision } from '@bc/shared';
+import type { Decision, DemoActionId, ScenarioId } from '@bc/shared';
+import { nextTick } from 'vue';
 import AppHeader from './components/AppHeader.vue';
 import DemoBar from './components/DemoBar.vue';
 import HistoryCard from './components/HistoryCard.vue';
@@ -7,9 +8,12 @@ import ItemsSection from './components/ItemsSection.vue';
 import ManagerCard from './components/ManagerCard.vue';
 import MobileBar from './components/MobileBar.vue';
 import OrderHeader from './components/OrderHeader.vue';
+import OrderStepper from './components/OrderStepper.vue';
 import RequisitesCard from './components/RequisitesCard.vue';
 import StatusPanel from './components/StatusPanel.vue';
 import SummaryCard from './components/SummaryCard.vue';
+import SkeletonBlock from './components/ui/SkeletonBlock.vue';
+import ToastRegion from './components/ui/ToastRegion.vue';
 import { useOrder } from './composables/useOrder';
 import { useToast } from './composables/useToast';
 
@@ -18,8 +22,24 @@ const REPO_URL = 'https://github.com/__OWNER__/buyer-cabinet';
 const { toast, showToast } = useToast();
 const { snapshot, scenario, demoActions, pending, mode, canReconnect, answer, reportPayment, act, goTo, reconnect } = useOrder(showToast);
 
+/**
+ * Пока ждём ответ, кнопка заблокирована, и браузер снимает с неё фокус. Возвращаем его на место,
+ * а если кнопка исчезла вместе со старым статусом — ставим на заголовок нового.
+ */
+async function keepFocus(run: () => Promise<boolean>): Promise<boolean> {
+  const trigger = document.activeElement;
+  const done = await run();
+  await nextTick();
+  const target = trigger instanceof HTMLButtonElement && trigger.isConnected ? trigger : document.getElementById('status-title');
+  target?.focus({ preventScroll: true });
+  return done;
+}
+
+const onDemoAction = (id: DemoActionId) => keepFocus(() => act(id));
+const onScenario = (id: ScenarioId) => keepFocus(() => goTo(id));
+
 async function onAnswer(value: Decision) {
-  if (!(await answer(value))) return;
+  if (!(await keepFocus(() => answer(value)))) return;
   showToast(
     value === 'invoice_now'
       ? 'Ответ принят. Счёт на подобранные позиции выставлен — его можно скачать.'
@@ -28,7 +48,8 @@ async function onAnswer(value: Decision) {
 }
 
 async function onReportPayment() {
-  if (await reportPayment()) showToast('Спасибо! Мы проверим поступление платежа и сообщим, когда деньги зачислятся.');
+  if (!(await keepFocus(reportPayment))) return;
+  showToast('Спасибо! Проверим поступление платежа. Статус обновится на этой странице.');
 }
 </script>
 
@@ -40,8 +61,8 @@ async function onReportPayment() {
     :pending="pending"
     :mode="mode"
     :can-reconnect="canReconnect"
-    @change="goTo"
-    @act="act"
+    @change="onScenario"
+    @act="onDemoAction"
     @reconnect="reconnect"
   />
   <AppHeader :payer-name="snapshot?.payer.name" />
@@ -49,6 +70,7 @@ async function onReportPayment() {
   <main id="main" class="page" tabindex="-1">
     <template v-if="snapshot">
       <OrderHeader :s="snapshot" />
+      <OrderStepper v-if="snapshot.processing !== 'cancelled'" :s="snapshot" />
       <div class="layout-top">
         <StatusPanel :s="snapshot" :pending="pending" @answer="onAnswer" @report-payment="onReportPayment" />
         <SummaryCard :s="snapshot" />
@@ -61,70 +83,76 @@ async function onReportPayment() {
       </div>
     </template>
 
-    <div v-else class="loading" aria-busy="true" aria-label="Загружаем заявку">
-      <div class="skeleton skeleton--title" />
+    <div v-else class="loading" role="status">
+      <span class="visually-hidden">Загружаем заявку</span>
+      <SkeletonBlock :height="48" :width="320" />
+      <SkeletonBlock :height="56" />
       <div class="layout-top">
-        <div class="skeleton skeleton--panel" />
-        <div class="skeleton skeleton--panel" />
+        <SkeletonBlock :height="240" />
+        <SkeletonBlock :height="240" />
       </div>
-      <div class="skeleton skeleton--table" />
+      <SkeletonBlock :height="480" />
     </div>
   </main>
 
   <footer class="app-footer">
     <div class="app-footer__inner">
-      <span>Прототип кабинета покупателя · учебные данные, реквизиты вымышленные, счёт не для оплаты.</span>
+      <span>Прототип кабинета покупателя. Данные учебные, реквизиты вымышленные, счёт не для оплаты.</span>
       <a :href="REPO_URL" target="_blank" rel="noreferrer">Исходный код на GitHub</a>
     </div>
   </footer>
 
   <MobileBar v-if="snapshot" :s="snapshot" />
 
-  <div class="toast-region" role="status" aria-live="polite">
-    <!-- key перезапускает анимацию появления у каждого нового уведомления -->
-    <div v-if="toast" :key="toast.id" class="toast" :class="`toast--${toast.tone}`">{{ toast.text }}</div>
-  </div>
+  <ToastRegion :toast="toast" />
 </template>
 
 <style scoped>
 .skip-link {
   position: absolute;
-  left: 12px;
-  top: -60px;
-  z-index: 100;
-  padding: 8px 14px;
-  border-radius: 8px;
-  background: var(--primary);
-  color: #fff;
-  font-weight: 600;
+  top: -100px;
+  left: var(--sp-3);
+  z-index: var(--z-skip);
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .skip-link:focus {
-  top: 12px;
+  top: var(--sp-3);
 }
 
 main:focus {
   outline: none;
 }
 
+.page {
+  min-height: 70vh;
+}
+
 .layout-top {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
-  gap: var(--gutter);
-  align-items: stretch;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-5);
+  margin-top: var(--sp-5);
 }
 
 .layout-bottom {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.9fr);
-  gap: var(--gutter);
-  margin-top: var(--gutter);
-  align-items: start;
+  gap: var(--sp-6);
+  margin-top: var(--sp-6);
+  padding-top: var(--sp-4);
+  border-top: 2px solid var(--ink);
 }
 
-@media (max-width: 1080px) {
+@media (min-width: 720px) {
+  .layout-top {
+    grid-template-columns: minmax(0, 1fr) 264px;
+    gap: var(--sp-6);
+  }
+
   .layout-bottom {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   }
 
   .layout-bottom > :first-child {
@@ -132,15 +160,14 @@ main:focus {
   }
 }
 
-@media (max-width: 960px) {
+@media (min-width: 1040px) {
   .layout-top {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) 344px;
+    gap: var(--sp-7);
   }
-}
 
-@media (max-width: 760px) {
   .layout-bottom {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .layout-bottom > :first-child {
@@ -148,103 +175,32 @@ main:focus {
   }
 }
 
-/* ───────────── Футер ───────────── */
-
 .app-footer {
-  border-top: 1px solid var(--border);
-  background: var(--surface);
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-s);
+  color: var(--ink-3);
 }
 
 .app-footer__inner {
-  max-width: var(--page-max);
-  margin: 0 auto;
-  padding: 18px var(--gutter);
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 8px 24px;
-  font-size: 13px;
-  color: var(--text-3);
+  gap: var(--sp-2) var(--sp-5);
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: var(--sp-4) var(--gutter);
 }
 
-@media (max-width: 760px) {
-  /* место под фиксированную мобильную панель счёта */
-  body:has(.mobile-bar) .app-footer {
+@media (max-width: 719px) {
+  /* место под закреплённую панель счёта */
+  .app-footer:has(+ .mobile-bar) {
     padding-bottom: 72px;
   }
 }
 
-/* ───────────── Уведомление ───────────── */
-
-.toast-region {
-  position: fixed;
-  left: 50%;
-  bottom: 24px;
-  z-index: 50;
-  transform: translateX(-50%);
-  width: min(520px, calc(100% - 32px));
-  pointer-events: none;
-}
-
-.toast--error {
-  border-left: 4px solid #f97066;
-}
-
-.toast {
-  padding: 12px 16px;
-  border-radius: 12px;
-  background: #161b26;
-  color: #fff;
-  font-size: 14px;
-  box-shadow: 0 12px 32px rgba(16, 24, 40, 0.25);
-  animation: toast-in 0.25s ease-out;
-}
-
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-@media (max-width: 760px) {
-  .toast-region {
-    bottom: 84px;
-  }
-}
-
-/* ───────────── Загрузка ───────────── */
-
 .loading {
   display: grid;
-  gap: var(--gutter);
-  padding-top: 24px;
+  gap: var(--sp-4);
+  padding-top: var(--sp-5);
 }
-
-.skeleton {
-  border-radius: var(--radius);
-  background: linear-gradient(90deg, #eceef2 0%, #f6f7f9 50%, #eceef2 100%);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s infinite linear;
-}
-
-.skeleton--title {
-  height: 64px;
-  width: min(420px, 100%);
-}
-
-.skeleton--panel {
-  height: 320px;
-}
-
-.skeleton--table {
-  height: 420px;
-}
-
-@keyframes shimmer {
-  to {
-    background-position: -200% 0;
-  }
-}
-
 </style>

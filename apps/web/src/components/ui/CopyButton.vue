@@ -40,22 +40,26 @@ onBeforeUnmount(() => window.clearTimeout(timer));
 .copy-btn {
   display: inline-grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  border: 0;
-  background: transparent;
-  color: var(--text-3);
-  cursor: pointer;
+  width: var(--control-s);
+  height: var(--control-s);
+  margin-block: calc((1lh - var(--control-s)) / 2); /* зона нажатия не раздвигает строку */
   flex: none;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition:
+    background-color var(--transition),
+    color var(--transition);
 }
 
 .copy-btn:hover {
-  background: var(--neutral-soft);
-  color: var(--text);
+  background: var(--sunk);
+  color: var(--ink);
 }
 
 .copy-btn.is-copied {
-  color: var(--success);
+  color: var(--done);
 }
 </style>

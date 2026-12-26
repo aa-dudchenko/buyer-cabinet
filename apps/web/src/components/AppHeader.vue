@@ -1,117 +1,75 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-
-const props = defineProps<{ payerName?: string }>();
-
-const initials = computed(() =>
-  (props.payerName ?? '')
-    .replace(/^(ООО|АО|ПАО|ИП)\s+/i, '')
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase(),
-);
+defineProps<{ payerName?: string }>();
 </script>
 
 <template>
   <header class="app-header">
     <div class="app-header__inner">
       <a class="app-header__brand" href="./">
-        <span class="app-header__logo" aria-hidden="true">
-          <svg viewBox="0 0 32 32" width="32" height="32">
-            <rect width="32" height="32" rx="9" fill="currentColor" />
-            <path d="M9 11.5h14M9 16h14M9 20.5h8" stroke="#fff" stroke-width="2.4" stroke-linecap="round" />
-          </svg>
-        </span>
-        <span>
-          <span class="app-header__name">Учебный поставщик</span>
-          <span class="app-header__product">Кабинет покупателя</span>
-        </span>
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" fill="none" stroke="var(--accent)" stroke-width="5" />
+        </svg>
+        <span><b>Учебный поставщик</b> <span class="app-header__product">Кабинет покупателя</span></span>
       </a>
-      <div v-if="payerName" class="app-header__account">
-        <span class="app-header__account-name">{{ payerName }}</span>
-        <span class="app-header__avatar" aria-hidden="true">{{ initials }}</span>
-      </div>
+      <span v-if="payerName" class="app-header__account">{{ payerName }}</span>
     </div>
   </header>
 </template>
 
 <style scoped>
 .app-header {
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
 }
 
 .app-header__inner {
-  max-width: var(--page-max);
-  margin: 0 auto;
-  padding: 12px var(--gutter);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--sp-4);
+  max-width: var(--page-max);
+  min-height: 48px;
+  margin: 0 auto;
+  padding: 0 var(--gutter);
 }
 
 .app-header__brand {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 12px;
-  color: var(--text);
+  gap: var(--sp-2);
+  min-height: var(--control);
   text-decoration: none;
-  border-radius: 8px;
 }
 
-.app-header__logo {
-  color: var(--primary);
-  display: flex;
+.app-header__brand > span {
+  line-height: 1.3;
 }
 
-.app-header__name {
-  display: block;
-  font-weight: 700;
-  font-size: 15px;
-  line-height: 1.2;
+.app-header__brand b {
+  font-weight: var(--fw-bold);
 }
 
 .app-header__product {
-  display: block;
-  font-size: 13px;
-  color: var(--text-3);
-  line-height: 1.2;
+  margin-left: var(--sp-2);
+  color: var(--ink-3);
 }
 
 .app-header__account {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
-  color: var(--text-2);
-  min-width: 0;
-}
-
-.app-header__account-name {
   overflow: hidden;
+  color: var(--ink-2);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.app-header__avatar {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--primary-soft);
-  color: var(--primary);
-  font-weight: 700;
-  font-size: 13px;
-}
+@media (max-width: 719px) {
+  .app-header__product {
+    display: block;
+    margin-left: 0;
+    font-size: var(--fs-s);
+    line-height: 1.2;
+  }
 
-
-@media (max-width: 760px) {
-  .app-header__account-name {
+  .app-header__account {
     display: none;
   }
 }

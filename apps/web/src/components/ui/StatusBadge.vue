@@ -1,13 +1,49 @@
 <script setup lang="ts">
 import type { Tone } from '../../domain/types';
 
-withDefaults(defineProps<{ tone: Tone; dot?: boolean }>(), { dot: true });
+/** Статус словами; цветная метка только дублирует смысл. */
+defineProps<{ tone: Tone }>();
 </script>
 
 <template>
-  <!-- стили .badge и .tone-* — общие токены статусов, лежат в styles/base.css -->
-  <span class="badge" :class="`tone-${tone}`">
-    <span v-if="dot" class="badge-dot" aria-hidden="true" />
-    <slot />
-  </span>
+  <span class="status" :class="`is-${tone}`"><slot /></span>
 </template>
+
+<style scoped>
+.status {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  font-weight: var(--fw-bold);
+}
+
+.status::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border: 2px solid var(--mark, var(--ink));
+  background: var(--mark, var(--ink));
+}
+
+.is-neutral {
+  --mark: var(--line-strong);
+}
+
+.is-neutral::before {
+  background: none;
+}
+
+.is-warning {
+  --mark: var(--accent);
+  color: var(--accent);
+}
+
+.is-success {
+  --mark: var(--done);
+}
+
+.is-danger {
+  --mark: var(--error);
+}
+</style>
