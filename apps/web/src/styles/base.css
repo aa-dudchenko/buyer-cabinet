@@ -10,15 +10,22 @@
   --sunk: #f3f5f5;
   --line: #dce0e1;
   --line-strong: #8b9599;
+  --rule: #1b2123; /* линейки, которые делят страницу на разделы */
 
   /* цвет труб наружной канализации; означает только «ход за вами» */
-  --accent: #a8431a;
-  --accent-hover: #8a3513;
-  --accent-active: #6d290e;
+  --accent: #a8431a; /* текст, метки, линии */
+  --accent-fill: #a8431a; /* заливка кнопки */
+  --accent-fill-hover: #8a3513;
+  --accent-fill-active: #6d290e;
   --accent-soft: #fcf1ea;
+  --on-accent: #ffffff;
 
   --done: #23704a;
   --error: #b3202c;
+
+  --toast-bg: #1b2123;
+  --toast-error: #b3202c;
+  --toast-text: #ffffff;
 
   /* демо-панель намеренно вне палитры кабинета */
   --demo-bg: #1b2123;
@@ -65,6 +72,55 @@
     --control-s: 32px;
     --gutter: 24px;
   }
+}
+
+/*
+ * Тёмная тема. Не инверсия: фон не чёрный, а текст не белый — так меньше ореол вокруг букв и устают глаза;
+ * поверхность, которая ближе, светлее; акцент и статусы светлее и спокойнее. Контраст текста не ниже 4.5:1.
+ * Только для экрана: на печать страница всегда уходит светлой.
+ */
+@media screen {
+  :root[data-theme='dark'] {
+    --ink: #e2e6e7;
+    --ink-2: #b6bfc2;
+    --ink-3: #96a1a5;
+
+    --paper: #161a1c;
+    --sunk: #1f2527;
+    --line: #2f373a;
+    --line-strong: #6f7b80;
+    --rule: #59656a;
+
+    --accent: #e08f63;
+    --accent-fill: #b04d26;
+    --accent-fill-hover: #bd572e;
+    --accent-fill-active: #98401d;
+    --accent-soft: #2b211b;
+
+    --done: #58ab82;
+    --error: #e5727a;
+
+    --toast-bg: #2c3437;
+    --toast-error: #93303a;
+    --toast-text: #f2f4f4;
+
+    --demo-bg: #0c0f10;
+    --demo-line: #4b575b;
+    --demo-text: #d5dadc;
+    --demo-text-2: #98a3a7;
+    --demo-hover: #20272a;
+
+    --shadow-float: 0 8px 24px rgb(0 0 0 / 0.5);
+  }
+}
+
+/* тема меняется разом, а не вразнобой переходами отдельных элементов */
+:root[data-theme-switching] :is(*, *::before, *::after) {
+  transition: none !important;
+}
+
+::view-transition-group(root) {
+  animation-duration: 200ms;
 }
 
 *,

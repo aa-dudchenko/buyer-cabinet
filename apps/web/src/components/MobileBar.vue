@@ -43,7 +43,7 @@ const amount = computed(() => describeTotal(props.s).amountKopecks);
     justify-content: space-between;
     gap: var(--sp-3);
     padding: var(--sp-2) var(--gutter) calc(var(--sp-2) + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--ink);
+    border-top: 1px solid var(--rule);
     background: var(--paper);
   }
 

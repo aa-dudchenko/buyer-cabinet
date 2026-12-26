@@ -42,16 +42,16 @@ defineProps<{ variant: 'primary' | 'secondary' | 'quiet'; href?: string }>();
 }
 
 .btn-primary {
-  background: var(--accent);
-  color: var(--paper);
+  background: var(--accent-fill);
+  color: var(--on-accent);
 }
 
 .btn-primary:hover {
-  background: var(--accent-hover);
+  background: var(--accent-fill-hover);
 }
 
 .btn-primary:active {
-  background: var(--accent-active);
+  background: var(--accent-fill-active);
 }
 
 .btn-secondary {

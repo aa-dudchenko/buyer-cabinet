@@ -24,6 +24,7 @@ export default ts.config(
     },
   },
   { files: ['**/*.{ts,vue}'], rules: { 'no-undef': 'off' } }, // это проверяет TypeScript
+  { files: ['apps/web/public/*.js'], languageOptions: { globals: globals.browser } },
   { files: ['e2e/**'], rules: { 'no-empty-pattern': 'off' } }, // сигнатура фикстур Playwright
   { files: ['scripts/**'], languageOptions: { globals: { ...globals.node, ...globals.browser } } },
 );

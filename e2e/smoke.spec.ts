@@ -99,6 +99,24 @@ test('API пропал посреди работы: покупатель вид�
   await expect(page.getByTestId('demo-mode')).toHaveText('Данные на сервере');
 });
 
+test('тема: как в системе, выбор переживает перезагрузку и доходит до соседней вкладки', async ({ page, context }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('./');
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(html).toHaveAttribute('data-theme', 'light');
+
+  const second = await context.newPage();
+  await second.goto('./');
+  await page.getByRole('button', { name: 'Включить тёмную тему' }).click();
+  await expect(second.locator('html')).toHaveAttribute('data-theme', 'dark');
+  // тема стоит ещё до загрузки приложения — светлой вспышки нет
+  await page.route('**/assets/*.js', (r) => r.abort());
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+});
+
 for (const state of STATES) {
   test(`состояние ${state}: без ошибок, без горизонтальной прокрутки, доступность`, async ({ page }) => {
     const errors: string[] = [];
@@ -111,10 +129,15 @@ for (const state of STATES) {
     await expect(page).not.toHaveURL(/state=/);
     await expect(page.getByRole('button', { disabled: false }).first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-    // цвета кнопок меняются плавно: контраст меряем после перехода, а не посреди него
-    await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)));
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)).toEqual([]);
+    await expect(page.locator('.demo__steps li').nth(STATES.indexOf(state)).getByRole('button')).toHaveAttribute('aria-current', 'step');
+    for (const theme of ['light', 'dark']) {
+      if (theme === 'dark') await page.getByRole('button', { name: 'Включить тёмную тему' }).click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      // цвета меняются плавно: контраст меряем после перехода, а не посреди него
+      await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      expect(violations.map((v) => `${theme} ${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)).toEqual([]);
+    }
     expect(errors).toEqual([]);
   });
 }

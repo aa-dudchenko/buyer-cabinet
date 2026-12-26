@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ThemeToggle from './ThemeToggle.vue';
+
 defineProps<{ payerName?: string }>();
 </script>
 
@@ -11,7 +13,10 @@ defineProps<{ payerName?: string }>();
         </svg>
         <span><b>Учебный поставщик</b> <span class="app-header__product">Кабинет покупателя</span></span>
       </a>
-      <span v-if="payerName" class="app-header__account">{{ payerName }}</span>
+      <div class="app-header__side">
+        <span v-if="payerName" class="app-header__account">{{ payerName }}</span>
+        <ThemeToggle class="app-header__theme" />
+      </div>
     </div>
   </header>
 </template>
@@ -52,6 +57,18 @@ defineProps<{ payerName?: string }>();
 .app-header__product {
   margin-left: var(--sp-2);
   color: var(--ink-3);
+}
+
+.app-header__side {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+/* иконка, а не её зона нажатия, стоит по краю страницы */
+.app-header__theme {
+  margin-right: calc((18px - var(--control-s)) / 2);
 }
 
 .app-header__account {

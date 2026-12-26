@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Check, Copy } from '@lucide/vue';
 import { onBeforeUnmount, ref } from 'vue';
+import IconButton from './IconButton.vue';
 
 /** Копирование ИНН, КПП, номера заявки — того, что покупатель вставляет в платёжку или письмо. */
 const props = defineProps<{ value: string; label: string }>();
@@ -23,40 +24,15 @@ onBeforeUnmount(() => window.clearTimeout(timer));
 </script>
 
 <template>
-  <button
-    type="button"
-    class="copy-btn"
-    :class="{ 'is-copied': copied }"
-    :aria-label="copied ? `${label}: скопировано` : `Скопировать ${label}`"
-    :title="copied ? 'Скопировано' : 'Скопировать'"
-    @click="copy"
-  >
+  <IconButton class="copy-btn" :class="{ 'is-copied': copied }" :label="copied ? `${label}: скопировано` : `Скопировать ${label}`" @click="copy">
     <Check v-if="copied" :size="15" aria-hidden="true" />
     <Copy v-else :size="15" aria-hidden="true" />
-  </button>
+  </IconButton>
 </template>
 
 <style scoped>
 .copy-btn {
-  display: inline-grid;
-  place-items: center;
-  width: var(--control-s);
-  height: var(--control-s);
   margin-block: calc((1lh - var(--control-s)) / 2); /* зона нажатия не раздвигает строку */
-  flex: none;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--ink-3);
-  cursor: pointer;
-  transition:
-    background-color var(--transition),
-    color var(--transition);
-}
-
-.copy-btn:hover {
-  background: var(--sunk);
-  color: var(--ink);
 }
 
 .copy-btn.is-copied {

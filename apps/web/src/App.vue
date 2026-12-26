@@ -142,7 +142,7 @@ main:focus {
   gap: var(--sp-6);
   margin-top: var(--sp-6);
   padding-top: var(--sp-4);
-  border-top: 2px solid var(--ink);
+  border-top: 2px solid var(--rule);
 }
 
 @media (min-width: 720px) {

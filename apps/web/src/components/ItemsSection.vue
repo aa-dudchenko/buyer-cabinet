@@ -94,7 +94,7 @@ const etaTitle = computed(() => (props.s.payment === 'paid' ? 'Отгрузка'
 .items-section {
   margin-top: var(--sp-6);
   padding-top: var(--sp-4);
-  border-top: 2px solid var(--ink);
+  border-top: 2px solid var(--rule);
 }
 
 .items-section__head {
@@ -148,7 +148,7 @@ const etaTitle = computed(() => (props.s.payment === 'paid' ? 'Отгрузка'
 }
 
 .items tfoot tr {
-  border-top: 1px solid var(--ink);
+  border-top: 1px solid var(--rule);
 }
 
 @media (max-width: 1039px) {
