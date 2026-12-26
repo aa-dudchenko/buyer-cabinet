@@ -5,7 +5,7 @@ import { expect, test as base, type Page } from '@playwright/test';
 const test = base.extend({
   extraHTTPHeaders: async ({}, use) => {
     const octet = () => Math.floor(Math.random() * 254) + 1;
-    await use({ 'CF-Connecting-IP': `10.${octet()}.${octet()}.${octet()}` });
+    await use({ 'X-Forwarded-For': `10.${octet()}.${octet()}.${octet()}` });
   },
 });
 

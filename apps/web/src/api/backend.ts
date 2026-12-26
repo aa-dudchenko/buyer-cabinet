@@ -2,7 +2,7 @@ import type { Decision, DemoActionId, OrderState, ScenarioId } from '@bc/shared'
 
 /**
  * Откуда берётся заявка и кто выполняет действия. Две реализации с одними правилами:
- * http — Worker + D1 (источник правды), local — та же машина состояний прямо в браузере.
+ * http — сервер с PostgreSQL (источник правды), local — та же машина состояний прямо в браузере.
  */
 export interface OrderBackend {
   readonly mode: 'live' | 'local';

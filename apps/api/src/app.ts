@@ -1,156 +1,127 @@
-import { DEMO_ACTION_IDS, INVOICE_PDF_PATH, SCENARIO_IDS, type OrderResponse } from '@bc/shared';
-import { Hono, type Context } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
-import { routePath } from 'hono/route';
-import * as v from 'valibot';
-import type { Env } from './env';
-import { ApiError, problemResponse } from './problem';
-import { OrderRepository } from './repository';
-import { assertSameOrigin, clientKey, enforceLimit, newSessionToken, readSession, writeSessionCookie } from './security';
-import { OrderService, type Operation } from './service';
+import { randomUUID } from 'node:crypto';
+import cookie from '@fastify/cookie';
+import Fastify, { LogController, type FastifyError, type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import type { LoggerOptions } from 'pino';
+import type { OrderService } from './modules/orders/application/orderService';
+import { orderRoutes } from './modules/orders/http/routes';
+import { AppError } from './platform/errors';
+import { clientKey } from './platform/http/clientKey';
+import { assertSameOrigin } from './platform/http/csrf';
+import { sendProblem } from './platform/http/problem';
+import { enforceLimit, type RateLimiter } from './platform/http/rateLimit';
+import { staticSite } from './platform/http/staticSite';
 
-type App = { Bindings: Env; Variables: { requestId: string } };
+export interface AppDeps {
+  orders: OrderService;
+  /** Бросает ошибку, если база не готова обслуживать запросы. */
+  checkReady: () => Promise<void>;
+  limiters: Record<'read' | 'write' | 'newSession', RateLimiter>;
+  sessionTtlMs: number;
+  publicOrigin: string;
+  /** Адреса прокси, которым верим в X-Forwarded-For. Пусто — не верим никому. */
+  trustedProxies: string[];
+  /** Папка со сборкой интерфейса; null — только API. */
+  webRoot: string | null;
+  logger: LoggerOptions | false;
+}
 
-const Version = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1_000_000));
-const DecisionBody = v.strictObject({ answer: v.picklist(['invoice_now', 'wait_all']), expectedVersion: Version });
-const PaymentReportBody = v.strictObject({ expectedVersion: Version });
-const DemoActionBody = v.strictObject({ action: v.picklist(DEMO_ACTION_IDS), expectedVersion: Version });
-const DemoScenarioBody = v.strictObject({ scenario: v.picklist(SCENARIO_IDS) });
-const IdempotencyKey = v.pipe(v.string(), v.uuid());
+const BODY_LIMIT = 2048;
 
-export const app = new Hono<App>().basePath('/api');
-
-app.use(async (c, next) => {
-  const started = Date.now();
-  const requestId = crypto.randomUUID();
-  c.set('requestId', requestId);
-  await next();
-  c.header('X-Request-Id', requestId);
-  c.header('X-Content-Type-Options', 'nosniff');
-  c.header('Referrer-Policy', 'no-referrer');
-  c.header('Strict-Transport-Security', 'max-age=31536000');
-  c.header('Cross-Origin-Resource-Policy', 'same-origin');
-  c.header('Content-Security-Policy', "frame-ancestors 'none'");
-  c.header('Cache-Control', 'private, no-store');
-  // ни токенов, ни IP: журнал можно показывать кому угодно
-  console.log(JSON.stringify({ level: 'info', requestId, method: c.req.method, route: routePath(c, -1), status: c.res.status, ms: Date.now() - started }));
-});
-
-app.onError((error, c) => {
-  const requestId = c.get('requestId');
-  if (error instanceof ApiError) {
-    if (error.code === 'unavailable') logError(requestId, error);
-    return problemResponse(error.code, error.message, requestId);
-  }
-  logError(requestId, error);
-  return problemResponse('internal', 'Внутренняя ошибка сервера', requestId);
-});
-
-app.notFound((c) => problemResponse('not_found', 'Такого адреса в API нет', c.get('requestId')));
-
-app.get('/health', (c) => c.json({ status: 'ok' }));
-
-app.on('GET', '/orders/*', async (c, next) => {
-  await enforceLimit(c.env.READ_LIMITER, clientKey(c.req.raw));
-  await next();
-});
-
-app.on(
-  'POST',
-  '/*',
-  async (c, next) => {
-    assertSameOrigin(c.req.raw);
-    if (!/^application\/json\b/i.test(c.req.header('Content-Type') ?? '')) {
-      throw new ApiError('unsupported_media_type', 'Ожидается Content-Type: application/json');
-    }
-    await enforceLimit(c.env.WRITE_LIMITER, clientKey(c.req.raw));
-    await next();
-  },
-  bodyLimit({
-    maxSize: 2048,
-    onError: () => {
-      throw new ApiError('payload_too_large', 'Слишком большой запрос');
+/** Приложение без listen: тесты обращаются к нему напрямую через `inject`. */
+export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: deps.logger,
+    logController: new LogController({ disableRequestLogging: true, requestIdLogLabel: 'requestId' }), // своя строка на запрос — ниже
+    genReqId: () => randomUUID(),
+    trustProxy: deps.trustedProxies.length > 0 ? deps.trustedProxies : false,
+    bodyLimit: BODY_LIMIT,
+    frameworkErrors: (error, _request, reply) => {
+      setApiHeaders(reply);
+      sendProblem(reply, ...describeFrameworkError(error));
     },
-  }),
-);
-
-/* ─────────────── Покупатель ─────────────── */
-
-app.get('/orders/:number', async (c) => {
-  const order = await service(c).view(await readSession(c), c.req.param('number'), new Date());
-  return c.json<OrderResponse>({ order });
-});
-
-app.post('/orders/:number/decision', async (c) => {
-  const { answer, expectedVersion } = await body(c, DecisionBody);
-  return mutate(c, c.req.param('number'), { kind: 'buyer', command: { type: 'answer_decision', answer }, expectedVersion });
-});
-
-app.post('/orders/:number/payment-report', async (c) => {
-  const { expectedVersion } = await body(c, PaymentReportBody);
-  return mutate(c, c.req.param('number'), { kind: 'buyer', command: { type: 'report_payment' }, expectedVersion });
-});
-
-app.get('/orders/:number/invoices/:invoice/pdf', async (c) => {
-  const order = await service(c).view(await readSession(c), c.req.param('number'), new Date());
-  if (order.invoice?.number !== c.req.param('invoice')) throw new ApiError('not_found', 'Счёт не найден или отозван');
-
-  const file = await c.env.ASSETS.fetch(new URL(INVOICE_PDF_PATH, c.req.url));
-  if (!file.ok || !file.body) throw new ApiError('unavailable', 'Файл счёта временно недоступен');
-  return c.body(file.body, 200, {
-    'Content-Type': 'application/pdf',
-    'Content-Disposition': `inline; filename="invoice-${order.invoice.number}.pdf"`,
   });
-});
 
-/* ─────────────── Демо: действия «за менеджера» над своей копией заявки ─────────────── */
+  app.addHook('onResponse', async (request, reply) => {
+    // маршрут, а не адрес: в адресе может оказаться что угодно
+    const level = request.routeOptions.url === '/api/health' && reply.statusCode === 200 ? 'debug' : 'info'; // её дёргают каждые несколько секунд
+    request.log[level]({ method: request.method, route: request.routeOptions.url ?? null, status: reply.statusCode, ms: Math.round(reply.elapsedTime) }, 'request');
+  });
+  app.setNotFoundHandler((_request, reply) => reply.code(404).type('text/plain; charset=utf-8').send('Страница не найдена'));
 
-app.post('/demo/orders/:number/actions', async (c) => {
-  const { action, expectedVersion } = await body(c, DemoActionBody);
-  return mutate(c, c.req.param('number'), { kind: 'demo_action', action, expectedVersion });
-});
+  await app.register(cookie);
+  await app.register(apiRoutes, { prefix: '/api', deps });
+  if (deps.webRoot !== null) await app.register(staticSite, { root: deps.webRoot });
+  return app;
+}
 
-app.post('/demo/orders/:number/scenario', async (c) => {
-  const { scenario } = await body(c, DemoScenarioBody);
-  return mutate(c, c.req.param('number'), { kind: 'demo_scenario', scenario });
-});
+async function apiRoutes(api: FastifyInstance, { deps }: { deps: AppDeps }) {
+  const { limiters } = deps;
+  const limit = (limiter: RateLimiter, request: FastifyRequest) => enforceLimit(limiter, clientKey(request.ip), request.log);
 
-/* ─────────────── Общее ─────────────── */
+  api.setErrorHandler(handleError);
 
-function service(c: Context<App>) {
-  return new OrderService(new OrderRepository(c.env.DB), {
-    sessionTtlMs: c.env.SESSION_TTL_HOURS * 3_600_000,
-    dailyWriteBudget: c.env.DAILY_WRITE_BUDGET,
+  api.addHook('onRequest', async (request, reply) => {
+    setApiHeaders(reply);
+    if (request.method === 'GET' || request.method === 'HEAD') return;
+    assertSameOrigin(request, deps.publicOrigin);
+    if (!/^application\/json\b/i.test(request.headers['content-type'] ?? '')) {
+      throw new AppError('unsupported_media_type', 'Ожидается Content-Type: application/json');
+    }
+    await limit(limiters.write, request);
+  });
+
+  api.get('/health', async () => ({ status: 'ok' }));
+
+  api.get('/ready', async (request) => {
+    await limit(limiters.read, request);
+    await deps.checkReady();
+    return { status: 'ok' };
+  });
+
+  await api.register(async (orders) => {
+    orders.addHook('onRequest', async (request) => {
+      if (request.method === 'GET' || request.method === 'HEAD') await limit(limiters.read, request);
+    });
+    await orders.register(orderRoutes, { orders: deps.orders, sessionTtlMs: deps.sessionTtlMs, newSessionLimiter: limiters.newSession });
+  });
+
+  // явный маршрут: иначе неизвестный адрес API достался бы раздаче статики
+  const unknown = async () => {
+    throw new AppError('not_found', 'Такого адреса в API нет');
+  };
+  api.all('/', unknown);
+  api.all('/*', unknown);
+}
+
+function setApiHeaders(reply: FastifyReply) {
+  reply.headers({
+    'X-Request-Id': reply.request.id,
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Strict-Transport-Security': 'max-age=31536000',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Content-Security-Policy': "frame-ancestors 'none'",
+    'Cache-Control': 'private, no-store',
   });
 }
 
-async function mutate(c: Context<App>, number: string, op: Operation) {
-  const key = v.safeParse(IdempotencyKey, c.req.header('Idempotency-Key'));
-  if (!key.success) throw new ApiError('bad_request', 'Нужен заголовок Idempotency-Key с UUID');
-
-  let opened: Awaited<ReturnType<typeof newSessionToken>> | null = null;
-  const result = await service(c).mutate(await readSession(c), number, op, key.output, new Date(), async () => {
-    await enforceLimit(c.env.SESSION_LIMITER, clientKey(c.req.raw));
-    return (opened = await newSessionToken());
-  });
-  if (opened) writeSessionCookie(c, opened, c.env.SESSION_TTL_HOURS * 3600);
-  if (result.replayed) c.header('Idempotent-Replayed', 'true');
-  return c.json<OrderResponse>({ order: result.order });
-}
-
-async function body<S extends v.GenericSchema>(c: Context<App>, schema: S): Promise<v.InferOutput<S>> {
-  const json: unknown = await c.req.json().catch((e: unknown) => {
-    if (e instanceof ApiError) throw e;
-    throw new ApiError('bad_request', 'Тело запроса — не JSON');
-  });
-  const parsed = v.safeParse(schema, json);
-  if (!parsed.success) {
-    const issue = parsed.issues[0];
-    throw new ApiError('bad_request', `Некорректное поле: ${v.getDotPath(issue) ?? 'тело запроса'}`);
+function handleError(error: unknown, request: FastifyRequest, reply: FastifyReply) {
+  if (error instanceof AppError) {
+    if (error.code === 'unavailable') request.log.error({ err: error }, 'dependency unavailable');
+    return sendProblem(reply, error.code, error.message);
   }
-  return parsed.output;
+  const [code, title] = describeFrameworkError(error as FastifyError);
+  if (code === 'internal') request.log.error({ err: error }, 'unexpected error');
+  return sendProblem(reply, code, title);
 }
 
-function logError(requestId: string, error: Error) {
-  console.error(JSON.stringify({ level: 'error', requestId, error: String(error), cause: error.cause ? String(error.cause) : undefined, stack: error.stack }));
+/** Ошибки самого Fastify: разбор тела, адреса, заголовков. */
+function describeFrameworkError({ code = '', statusCode = 500 }: FastifyError): ['bad_request' | 'payload_too_large' | 'unsupported_media_type' | 'internal', string] {
+  if (code.startsWith('FST_ERR_') || statusCode === 400) {
+    if (statusCode === 413) return ['payload_too_large', 'Слишком большой запрос'];
+    if (statusCode === 415) return ['unsupported_media_type', 'Ожидается Content-Type: application/json'];
+    if (code.startsWith('FST_ERR_CTP_') || code === '') return ['bad_request', 'Тело запроса — не JSON'];
+    if (statusCode === 400) return ['bad_request', 'Некорректный запрос'];
+  }
+  return ['internal', 'Внутренняя ошибка сервера'];
 }

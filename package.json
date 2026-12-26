@@ -1,18 +1,19 @@
 {
   "name": "buyer-cabinet",
   "private": true,
-  "version": "2.0.0",
+  "version": "3.0.0",
   "type": "module",
-  "description": "Кабинет покупателя: статус заявки, подобранные товары, итог и счёт. Vue 3 + Cloudflare Workers + D1",
+  "description": "Кабинет покупателя: статус заявки, подобранные товары, итог и счёт. Vue 3 + Node.js + PostgreSQL",
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,green \"pnpm --filter @bc/api dev\" \"pnpm --filter @bc/web dev\"",
-    "build": "pnpm --filter @bc/web build",
-    "start": "pnpm --filter @bc/api dev",
+    "build": "pnpm --filter @bc/web build && pnpm --filter @bc/api build",
+    "start": "pnpm --filter @bc/api start",
+    "db:up": "docker compose up -d --wait db",
+    "db:migrate": "pnpm --filter @bc/api db:migrate",
     "typecheck": "pnpm -r --parallel typecheck",
     "lint": "eslint .",
     "test": "pnpm -r --parallel test",
-    "test:e2e": "playwright test",
-    "deploy": "pnpm build && pnpm --filter @bc/api run deploy"
+    "test:e2e": "playwright test"
   },
   "packageManager": "pnpm@10.33.0",
   "engines": {

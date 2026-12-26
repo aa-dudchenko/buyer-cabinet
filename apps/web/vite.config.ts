@@ -1,7 +1,7 @@
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
 
-// base: './' — относительные пути: одна и та же сборка работает и на Worker'е (в корне),
+// base: './' — относительные пути: одна и та же сборка работает и на своём сервере (в корне),
 // и на GitHub Pages (в подкаталоге /<repo>/).
 export default defineConfig({
   base: './',

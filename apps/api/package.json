@@ -1,27 +1,38 @@
 {
   "name": "@bc/api",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
+  "files": [
+    "dist",
+    "migrations"
+  ],
   "scripts": {
-    "dev": "pnpm db:local && wrangler dev --port 8787",
-    "e2e": "wrangler d1 migrations apply DB --local --persist-to .wrangler/e2e && wrangler dev --port 8788 --persist-to .wrangler/e2e --log-level warn",
-    "db:local": "wrangler d1 migrations apply DB --local",
-    "db:remote": "wrangler d1 migrations apply DB --remote",
-    "deploy": "pnpm db:remote && wrangler deploy",
+    "dev": "tsx watch --clear-screen=false --env-file-if-exists=../../.env src/main.ts",
+    "build": "node scripts/build.mjs",
+    "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "db:migrate": "tsx --env-file-if-exists=../../.env src/migrate.ts",
+    "e2e": "tsx --env-file-if-exists=../../.env test/support/e2eServer.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
-    "@bc/shared": "workspace:*",
-    "hono": "^5.0.6",
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.10",
+    "kysely": "^0.29.10",
+    "node-pg-migrate": "^9.0.1",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
     "valibot": "^1.6.0"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.13.2",
-    "@cloudflare/workers-types": "^5.20261223.1",
+    "@bc/shared": "workspace:*",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.3",
-    "vitest": "^5.1.2",
-    "wrangler": "^4.177.0"
+    "vitest": "^5.1.2"
   }
 }
