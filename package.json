@@ -1,0 +1,33 @@
+{
+  "name": "buyer-cabinet",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Прототип кабинета покупателя: статус заявки, подобранные товары, итог и скачивание счёта",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/golos-text": "^6.0.0",
+    "@lucide/vue": "^1.96.0",
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.5"
+  },
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=20"
+  }
+}
