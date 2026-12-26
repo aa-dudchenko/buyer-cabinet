@@ -54,53 +54,57 @@ async function onReportPayment() {
 </script>
 
 <template>
-  <a class="skip-link" href="#main">К содержимому</a>
-  <DemoBar
-    :current="scenario"
-    :actions="demoActions"
-    :pending="pending"
-    :mode="mode"
-    :can-reconnect="canReconnect"
-    @change="onScenario"
-    @act="onDemoAction"
-    @reconnect="reconnect"
-  />
-  <AppHeader :payer-name="snapshot?.payer.name" />
+  <div class="viewport">
+    <div class="layout">
+      <a class="skip-link" href="#main">К содержимому</a>
+      <DemoBar
+        :current="scenario"
+        :actions="demoActions"
+        :pending="pending"
+        :mode="mode"
+        :can-reconnect="canReconnect"
+        @change="onScenario"
+        @act="onDemoAction"
+        @reconnect="reconnect"
+      />
+      <AppHeader :payer-name="snapshot?.payer.name" />
 
-  <main id="main" class="page" tabindex="-1">
-    <template v-if="snapshot">
-      <OrderHeader :s="snapshot" />
-      <OrderStepper v-if="snapshot.processing !== 'cancelled'" :s="snapshot" />
-      <div class="layout-top">
-        <StatusPanel :s="snapshot" :pending="pending" @answer="onAnswer" @report-payment="onReportPayment" />
-        <SummaryCard :s="snapshot" />
-      </div>
-      <ItemsSection :s="snapshot" />
-      <div class="layout-bottom">
-        <HistoryCard :s="snapshot" />
-        <RequisitesCard :s="snapshot" />
-        <ManagerCard :order-number="snapshot.number" />
-      </div>
-    </template>
+      <main id="main" class="page" tabindex="-1">
+        <template v-if="snapshot">
+          <OrderHeader :s="snapshot" />
+          <OrderStepper v-if="snapshot.processing !== 'cancelled'" :s="snapshot" />
+          <div class="layout-top">
+            <StatusPanel :s="snapshot" :pending="pending" @answer="onAnswer" @report-payment="onReportPayment" />
+            <SummaryCard :s="snapshot" />
+          </div>
+          <ItemsSection :s="snapshot" />
+          <div class="layout-bottom">
+            <HistoryCard :s="snapshot" />
+            <RequisitesCard :s="snapshot" />
+            <ManagerCard :order-number="snapshot.number" />
+          </div>
+        </template>
 
-    <div v-else class="loading" role="status">
-      <span class="visually-hidden">Загружаем заявку</span>
-      <SkeletonBlock :height="48" :width="320" />
-      <SkeletonBlock :height="56" />
-      <div class="layout-top">
-        <SkeletonBlock :height="240" />
-        <SkeletonBlock :height="240" />
-      </div>
-      <SkeletonBlock :height="480" />
+        <div v-else class="loading" role="status">
+          <span class="visually-hidden">Загружаем заявку</span>
+          <SkeletonBlock :height="48" :width="320" />
+          <SkeletonBlock :height="56" />
+          <div class="layout-top">
+            <SkeletonBlock :height="240" />
+            <SkeletonBlock :height="240" />
+          </div>
+          <SkeletonBlock :height="480" />
+        </div>
+      </main>
+
+      <footer class="app-footer">
+        <div class="app-footer__inner">
+          <span>Прототип кабинета покупателя. Данные учебные, реквизиты вымышленные, счёт не для оплаты.</span>
+          <a :href="REPO_URL" target="_blank" rel="noreferrer">Исходный код на GitHub</a>
+        </div>
+      </footer>
     </div>
-  </main>
-
-  <footer class="app-footer">
-    <div class="app-footer__inner">
-      <span>Прототип кабинета покупателя. Данные учебные, реквизиты вымышленные, счёт не для оплаты.</span>
-      <a :href="REPO_URL" target="_blank" rel="noreferrer">Исходный код на GitHub</a>
-    </div>
-  </footer>
+  </div>
 
   <MobileBar v-if="snapshot" :s="snapshot" />
 
@@ -139,15 +143,16 @@ main:focus {
 
 .layout-bottom {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-6);
   margin-top: var(--sp-6);
   padding-top: var(--sp-4);
   border-top: 2px solid var(--rule);
 }
 
-@media (min-width: 720px) {
+@container (width >= 45rem) {
   .layout-top {
-    grid-template-columns: minmax(0, 1fr) 264px;
+    grid-template-columns: minmax(0, 1fr) 16.5rem;
     gap: var(--sp-6);
   }
 
@@ -160,9 +165,9 @@ main:focus {
   }
 }
 
-@media (min-width: 1040px) {
+@container (width >= 65rem) {
   .layout-top {
-    grid-template-columns: minmax(0, 1fr) 344px;
+    grid-template-columns: minmax(0, 1fr) 21.5rem;
     gap: var(--sp-7);
   }
 
@@ -191,9 +196,9 @@ main:focus {
   padding: var(--sp-4) var(--gutter);
 }
 
-@media (max-width: 719px) {
+@media (width < 45rem) {
   /* место под закреплённую панель счёта */
-  .app-footer:has(+ .mobile-bar) {
+  .viewport:has(+ .mobile-bar) .app-footer {
     padding-bottom: 72px;
   }
 }

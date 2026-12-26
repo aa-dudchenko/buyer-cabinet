@@ -16,6 +16,7 @@ const id = useId();
 <style scoped>
 .info {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-3);
   align-content: start;
 }

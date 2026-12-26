@@ -15,6 +15,7 @@ defineProps<{ label: string }>();
   width: var(--control-s);
   height: var(--control-s);
   padding: 0;
+  font-size: var(--fs-m); /* иконка не растёт вместе с заголовком, рядом с которым стоит */
   border: 0;
   border-radius: var(--radius);
   background: transparent;

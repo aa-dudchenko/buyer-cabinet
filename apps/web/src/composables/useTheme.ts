@@ -57,11 +57,12 @@ export function useTheme() {
     }
   }
 
-  function toggle() {
-    const next = theme.value === 'dark' ? 'light' : 'dark';
+  function choose(next: Theme) {
     save(next, system());
     set(next);
   }
+
+  const toggle = () => choose(theme.value === 'dark' ? 'light' : 'dark');
 
   const sync = () => set(readSaved() ?? system());
   const onStorage = (e: StorageEvent) => {
@@ -75,5 +76,5 @@ export function useTheme() {
   });
   paint();
 
-  return { theme: readonly(theme), toggle };
+  return { theme: readonly(theme), choose, toggle };
 }

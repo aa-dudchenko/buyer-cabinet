@@ -29,7 +29,7 @@ const paySteps = computed(() => {
 </script>
 
 <template>
-  <aside class="summary" aria-label="Сумма и оплата">
+  <section class="summary" aria-label="Сумма и оплата">
     <div>
       <p class="summary__caption">{{ total.caption }}</p>
       <p v-if="!cancelled" class="summary__amount num" data-testid="order-total">
@@ -46,7 +46,7 @@ const paySteps = computed(() => {
         <Check v-if="step.done" :size="16" aria-hidden="true" />
         <span v-else class="pay-track__empty" aria-hidden="true" />
         <span>{{ step.label }}<span v-if="!step.done" class="visually-hidden"> — ещё нет</span></span>
-        <span v-if="step.done && step.date" class="pay-track__date num">{{ formatDay(step.date) }}</span>
+        <time v-if="step.done && step.date" class="pay-track__date num" :datetime="step.date">{{ formatDay(step.date) }}</time>
       </li>
     </ol>
 
@@ -67,7 +67,7 @@ const paySteps = computed(() => {
         {{ cancelled ? 'Действующего счёта нет.' : 'Счёта пока нет. Когда его выставят, он появится здесь.' }}
       </p>
     </div>
-  </aside>
+  </section>
 </template>
 
 <style scoped>
@@ -114,9 +114,19 @@ const paySteps = computed(() => {
 
 .pay-track li {
   display: grid;
-  grid-template-columns: 16px 1fr auto;
+  grid-template-columns: 1rem 1fr auto;
   gap: var(--sp-2);
   align-items: center;
+}
+
+@container (width < 20rem) {
+  .pay-track li {
+    grid-template-columns: 1.25rem 1fr;
+  }
+
+  .pay-track__date {
+    grid-column: 2;
+  }
 }
 
 .pay-track .is-done {

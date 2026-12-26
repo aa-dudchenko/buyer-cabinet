@@ -19,7 +19,7 @@ defineProps<{ toast: Toast | null }>();
   bottom: var(--sp-5);
   left: 50%;
   z-index: var(--z-toast);
-  width: min(480px, calc(100% - var(--gutter) * 2));
+  width: min(30rem, calc(100% - var(--gutter) * 2));
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -49,7 +49,7 @@ defineProps<{ toast: Toast | null }>();
   transform: translateY(8px);
 }
 
-@media (max-width: 719px) {
+@media (width < 45rem) {
   /* сверху: внизу сообщение закрывало бы кнопку, которую просит нажать снова */
   .toast-region {
     top: var(--sp-3);

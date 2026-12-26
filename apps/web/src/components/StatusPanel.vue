@@ -58,8 +58,8 @@ const matchedCount = computed(() => countItems(props.s.items).matched);
     </div>
 
     <FactList v-if="s.trackingNumber">
-      <FactItem v-if="s.dates.shippedAt" label="Отгружено">{{ formatDay(s.dates.shippedAt) }}</FactItem>
-      <FactItem v-if="s.dates.deliveredAt" label="Получено">{{ formatDay(s.dates.deliveredAt) }}</FactItem>
+      <FactItem v-if="s.dates.shippedAt" label="Отгружено"><time :datetime="s.dates.shippedAt">{{ formatDay(s.dates.shippedAt) }}</time></FactItem>
+      <FactItem v-if="s.dates.deliveredAt" label="Получено"><time :datetime="s.dates.deliveredAt">{{ formatDay(s.dates.deliveredAt) }}</time></FactItem>
       <FactItem label="Трек-номер">{{ s.trackingNumber }} <CopyButton :value="s.trackingNumber" label="трек-номер" /></FactItem>
     </FactList>
 
@@ -147,13 +147,13 @@ b {
   color: var(--ink-2);
 }
 
-@media (min-width: 720px) {
+@container (width >= 45rem) {
   .your-part--action {
     margin: var(--sp-1) 0;
   }
 }
 
-@media (max-width: 719px) {
+@container (width < 45rem) {
   .your-part__actions > * {
     flex: 1 1 100%;
   }

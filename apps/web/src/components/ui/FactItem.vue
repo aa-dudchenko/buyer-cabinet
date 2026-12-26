@@ -30,4 +30,11 @@ dd {
   gap: var(--sp-1);
   overflow-wrap: anywhere;
 }
+
+/* крупный текст на узком экране: кнопка копирования уходит под значение */
+@container (width < 20rem) {
+  dd {
+    flex-wrap: wrap;
+  }
+}
 </style>

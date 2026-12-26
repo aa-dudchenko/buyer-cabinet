@@ -39,8 +39,22 @@ const events = computed(() => (expanded.value || hiddenCount.value <= 0 ? props.
 
 .history__item {
   display: grid;
-  grid-template-columns: 104px 1fr;
+  grid-template-columns: 6.5rem 1fr;
   gap: var(--sp-3);
+}
+
+/* с увеличенными интервалами дата занимает больше места */
+:root[data-vision-spacing='wide'] .history__item {
+  grid-template-columns: 8.5rem 1fr;
+}
+
+/* крупный текст на узком экране: дата встаёт над событием */
+@container (width < 20rem) {
+  .history__item,
+  :root[data-vision-spacing='wide'] .history__item {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
 }
 
 .history__time {

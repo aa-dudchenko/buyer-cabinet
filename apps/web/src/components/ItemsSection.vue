@@ -151,7 +151,7 @@ const etaTitle = computed(() => (props.s.payment === 'paid' ? 'Отгрузка'
   border-top: 1px solid var(--rule);
 }
 
-@media (max-width: 1039px) {
+@container (width < 65rem) {
   .items thead {
     position: absolute;
     width: 1px;
@@ -168,10 +168,15 @@ const etaTitle = computed(() => (props.s.payment === 'paid' ? 'Отгрузка'
 
   .items tfoot tr {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: var(--sp-3);
+    gap: var(--sp-1) var(--sp-3);
     padding: var(--sp-3) 0;
+  }
+
+  .items tfoot th {
+    flex: 1 1 10rem;
   }
 
   .items tfoot td:empty {
@@ -179,14 +184,14 @@ const etaTitle = computed(() => (props.s.payment === 'paid' ? 'Отгрузка'
   }
 }
 
-@media (min-width: 1040px) {
+@container (width >= 65rem) {
   /* ширины заданы, чтобы колонки не прыгали при смене состояния */
   .items {
     table-layout: fixed;
   }
 
   .items th:nth-child(1) {
-    width: 40px;
+    width: 2.5rem;
   }
 
   .items th:nth-child(2) {
@@ -194,15 +199,15 @@ const etaTitle = computed(() => (props.s.payment === 'paid' ? 'Отгрузка'
   }
 
   .items th:nth-child(4) {
-    width: 84px;
+    width: 5.25rem;
   }
 
   .items th:nth-child(5) {
-    width: 136px;
+    width: 8.5rem;
   }
 
   .items th:nth-child(6) {
-    width: 148px;
+    width: 9.25rem;
   }
 
   .items th {
@@ -217,7 +222,7 @@ const etaTitle = computed(() => (props.s.payment === 'paid' ? 'Отгрузка'
   }
 
   .items thead th:last-child {
-    width: 170px;
+    width: 10.625rem;
     padding-right: 0;
   }
 

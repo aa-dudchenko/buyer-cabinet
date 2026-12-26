@@ -19,8 +19,8 @@ defineProps<{ tone: Tone }>();
 
 .status::before {
   content: '';
-  width: 9px;
-  height: 9px;
+  width: 0.5625rem;
+  height: 0.5625rem;
   flex: none;
   border: 2px solid var(--mark, var(--ink));
   background: var(--mark, var(--ink));

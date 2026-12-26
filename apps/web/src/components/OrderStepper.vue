@@ -7,33 +7,40 @@ import type { OrderSnapshot } from '../domain/types';
 const props = defineProps<{ s: OrderSnapshot }>();
 
 const stages = computed(() => buildStages(props.s));
+const currentIndex = computed(() => stages.value.findIndex((stage) => isCurrent(stage.state)));
+const current = computed(() => stages.value[currentIndex.value]);
 
 const isCurrent = (state: StageState) => state === 'current' || state === 'attention';
 const SR_STATE: Record<StageState, string> = {
-  done: ' — пройден',
-  current: ' — текущий этап',
-  attention: ' — текущий этап, ждём вас',
-  upcoming: ' — впереди',
+  done: 'пройден',
+  current: 'текущий этап',
+  attention: 'текущий этап',
+  upcoming: 'впереди',
 };
 </script>
 
 <template>
-  <ol class="stepper" aria-label="Этапы заявки">
-    <li
-      v-for="(stage, i) in stages"
-      :key="stage.id"
-      class="stage"
-      :class="`is-${stage.state}`"
-      :aria-current="isCurrent(stage.state) ? 'step' : undefined"
-    >
-      <span class="stage__text">
-        <span v-if="isCurrent(stage.state)" class="stage__count">Этап {{ i + 1 }} из {{ stages.length }}: </span>
-        <span class="stage__label">{{ stage.label }}</span>
-        <span class="visually-hidden">{{ SR_STATE[stage.state] }}</span>
-        <span v-if="stage.note" class="stage__note">{{ stage.note }}</span>
-      </span>
-    </li>
-  </ol>
+  <div>
+    <ol class="stepper" aria-label="Этапы заявки">
+      <li
+        v-for="stage in stages"
+        :key="stage.id"
+        class="stage"
+        :class="`is-${stage.state}`"
+        :aria-current="isCurrent(stage.state) ? 'step' : undefined"
+      >
+        <span class="stage__text">
+          <span class="stage__label">{{ stage.label }}</span>
+          <span class="visually-hidden">{{ ` — ${SR_STATE[stage.state]}${stage.note ? ', ' : ''}` }}</span>
+          <span v-if="stage.note" class="stage__note">{{ stage.note }}</span>
+        </span>
+      </li>
+    </ol>
+    <!-- на узком экране подписан только текущий этап; скринридер уже прочитал его в списке -->
+    <p v-if="current" class="caption" :class="`is-${current.state}`" aria-hidden="true">
+      Этап {{ currentIndex + 1 }} из {{ stages.length }}: <b>{{ current.label }}</b><span v-if="current.note" class="caption__note"> · {{ current.note }}</span>
+    </p>
+  </div>
 </template>
 
 <style scoped>
@@ -86,48 +93,44 @@ const SR_STATE: Record<StageState, string> = {
   color: var(--accent);
 }
 
-@media (min-width: 720px) {
-  .stage__count {
+.caption {
+  min-height: 28px;
+}
+
+.caption b {
+  font-weight: var(--fw-bold);
+}
+
+.caption__note {
+  font-size: var(--fs-s);
+  color: var(--ink-3);
+}
+
+.is-attention .caption__note {
+  color: var(--accent);
+}
+
+@container (width >= 45rem) {
+  .caption {
     display: none;
   }
 }
 
-@media (min-width: 720px) and (max-width: 1039px) {
+@container (width >= 45rem) and (width < 65rem) {
   .stage {
     padding-right: 2px; /* больше нельзя: иначе «Комплектация» не помещается в свой отрезок */
   }
 }
 
-@media (max-width: 719px) {
-  .stepper:has(.is-current, .is-attention) {
-    padding-bottom: 28px;
-  }
-
-  /* остальные этапы остаются для скринридера и в справке «Как проходит заявка» */
+@container (width < 45rem) {
+  /* названия остальных этапов остаются для скринридера и в справке «Как проходит заявка» */
   .stage__text {
     position: absolute;
-    left: 0;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-
-  .is-current .stage__text,
-  .is-attention .stage__text {
-    width: 100%;
-    height: auto;
-    clip-path: none;
-  }
-
-  .is-current :is(.stage__label, .stage__note),
-  .is-attention :is(.stage__label, .stage__note) {
-    display: inline;
-  }
-
-  .stage__note::before {
-    content: ' · ';
   }
 }
 </style>

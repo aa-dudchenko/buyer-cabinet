@@ -17,12 +17,13 @@ const payment = computed(() => paymentBadge(props.s));
 <template>
   <div class="order-header">
     <div>
-      <h1 class="order-header__title">
-        Заявка № {{ s.number }}
+      <!-- кнопка рядом с заголовком, а не внутри: иначе скринридер читает её как часть названия -->
+      <div class="order-header__title">
+        <h1>Заявка № {{ s.number }}</h1>
         <CopyButton :value="s.number" label="номер заявки" />
-      </h1>
+      </div>
       <p class="order-header__meta">
-        от {{ formatDay(s.createdAt) }}, {{ positions(s.items.length) }}. Плательщик — {{ s.payer.name }}
+        от <time :datetime="s.createdAt">{{ formatDay(s.createdAt) }}</time>, {{ positions(s.items.length) }}. Плательщик — {{ s.payer.name }}
       </p>
     </div>
     <FactList>
@@ -46,6 +47,9 @@ const payment = computed(() => paymentBadge(props.s));
   display: flex;
   align-items: center;
   gap: var(--sp-1);
+}
+
+.order-header__title h1 {
   font-size: var(--fs-xl);
 }
 
@@ -53,7 +57,7 @@ const payment = computed(() => paymentBadge(props.s));
   color: var(--ink-2);
 }
 
-@media (min-width: 720px) {
+@container (width >= 45rem) {
   .order-header {
     padding: var(--sp-5) 0;
   }

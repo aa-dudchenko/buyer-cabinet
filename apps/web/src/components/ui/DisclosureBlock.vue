@@ -40,7 +40,7 @@ summary:hover {
   color: var(--ink);
 }
 
-@media (max-width: 719px) {
+@container (width < 45rem) {
   summary {
     padding: var(--sp-3) 0; /* зона нажатия пальцем */
   }

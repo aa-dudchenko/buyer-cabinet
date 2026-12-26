@@ -43,10 +43,10 @@ const gap = computed(() => {
   <tr class="item" :class="`is-${item.state}`" role="row" :data-testid="`item-${item.id}`">
     <td class="item__num num" role="cell">{{ item.id }}</td>
 
-    <td class="item__request" role="cell">
+    <th class="item__request" scope="row" role="rowheader">
       <span class="item__prefix">Вы просили: </span>
       <span class="item__request-name">{{ keepUnits(item.clientName) }}</span>
-    </td>
+    </th>
 
     <td class="item__offer" role="cell">
       <template v-if="item.offer">
@@ -91,7 +91,8 @@ const gap = computed(() => {
   border-top: 1px solid var(--line);
 }
 
-.item td {
+.item td,
+.item th {
   padding: 0;
 }
 
@@ -102,6 +103,8 @@ const gap = computed(() => {
 }
 
 .item__request {
+  font-weight: inherit;
+  text-align: left;
   color: var(--ink-2);
   overflow-wrap: anywhere;
 }
@@ -134,10 +137,10 @@ const gap = computed(() => {
 
 /* ───────────── До 1040: строка складывается, таблица не шире экрана ───────────── */
 
-@media (max-width: 1039px) {
+@container (width < 65rem) {
   .item {
     display: grid;
-    grid-template-columns: 24px auto 1fr auto;
+    grid-template-columns: 1.5rem auto 1fr auto;
     grid-template-areas:
       'num request request request'
       'num offer offer offer'
@@ -189,9 +192,32 @@ const gap = computed(() => {
   }
 }
 
-@media (min-width: 720px) and (max-width: 1039px) {
+/* крупный текст на узком экране: номер больше не занимает отдельную колонку, сумма — своя строка */
+@container (width < 20rem) {
   .item {
-    grid-template-columns: 24px 1fr 72px 112px 144px;
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      'num num'
+      'request request'
+      'offer offer'
+      'qty price'
+      'sum sum'
+      'eta eta';
+  }
+
+  .item__sum {
+    text-align: left;
+  }
+
+  .item__sku,
+  .item__term {
+    white-space: normal;
+  }
+}
+
+@container (width >= 45rem) and (width < 65rem) {
+  .item {
+    grid-template-columns: 1.5rem 1fr 4.5rem 7rem 9rem;
     grid-template-areas:
       'num request qty price sum'
       'num offer qty price sum'
@@ -207,8 +233,9 @@ const gap = computed(() => {
 
 /* ───────────── От 1040: таблица ───────────── */
 
-@media (min-width: 1040px) {
-  .item td {
+@container (width >= 65rem) {
+  .item td,
+  .item th {
     padding: var(--sp-3) var(--sp-5) var(--sp-3) 0;
     vertical-align: top;
   }
@@ -232,8 +259,8 @@ const gap = computed(() => {
     text-align: right;
   }
 
-  .item__price,
-  .item__sum {
+  .item__price .num,
+  .item__sum .num {
     white-space: nowrap;
   }
 

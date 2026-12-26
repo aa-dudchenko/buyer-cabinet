@@ -96,6 +96,8 @@ watch(
 }
 
 .demo__tag {
+  flex: none;
+  white-space: nowrap;
   font-weight: var(--fw-bold);
 }
 
@@ -192,7 +194,7 @@ watch(
   background: var(--demo-live);
 }
 
-@media (max-width: 719px) {
+@container (width < 45rem) {
   /* всё в норме — на телефоне об этом не сообщаем; о локальном режиме сообщаем всегда */
   .demo__mode:has(.is-live) {
     display: none;
@@ -204,6 +206,10 @@ watch(
   }
 
   .demo__mode {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    column-gap: var(--sp-2);
+    min-width: 0;
     margin-left: 0;
   }
 }

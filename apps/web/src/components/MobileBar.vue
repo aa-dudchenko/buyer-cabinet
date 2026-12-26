@@ -19,13 +19,13 @@ const amount = computed(() => describeTotal(props.s).amountKopecks);
 </script>
 
 <template>
-  <div v-if="s.invoice && amount !== null" class="mobile-bar" aria-label="Счёт">
+  <section v-if="s.invoice && amount !== null" class="mobile-bar" aria-label="Счёт">
     <div>
       <p class="mobile-bar__caption">{{ CAPTION[s.payment] }}</p>
       <p class="mobile-bar__amount num">{{ formatRub(amount) }}</p>
     </div>
     <InvoiceDownload :invoice="s.invoice" label="Счёт PDF" variant="secondary" data-testid="mobile-invoice" />
-  </div>
+  </section>
 </template>
 
 <style scoped>
@@ -33,7 +33,7 @@ const amount = computed(() => describeTotal(props.s).amountKopecks);
   display: none;
 }
 
-@media (max-width: 719px) {
+@media (width < 45rem) {
   .mobile-bar {
     position: fixed;
     inset: auto 0 0;
@@ -45,6 +45,11 @@ const amount = computed(() => describeTotal(props.s).amountKopecks);
     padding: var(--sp-2) var(--gutter) calc(var(--sp-2) + env(safe-area-inset-bottom));
     border-top: 1px solid var(--rule);
     background: var(--paper);
+  }
+
+  /* при крупном тексте панель закрыла бы пол-экрана; сумма и счёт есть на самой странице */
+  :root[data-vision] .mobile-bar {
+    display: none;
   }
 
   .mobile-bar__caption {

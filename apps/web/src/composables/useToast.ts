@@ -15,7 +15,9 @@ export function useToast(durationMs = 4500) {
   function showToast(text: string, tone: Toast['tone'] = 'info') {
     window.clearTimeout(timer);
     toast.value = { id: ++id, text, tone };
-    timer = window.setTimeout(() => (toast.value = null), tone === 'error' ? durationMs * 1.6 : durationMs);
+    // в режиме для слабовидящих на чтение даём вдвое больше времени
+    const pace = document.documentElement.dataset.vision ? 2 : 1;
+    timer = window.setTimeout(() => (toast.value = null), durationMs * pace * (tone === 'error' ? 1.6 : 1));
   }
 
   onScopeDispose(() => window.clearTimeout(timer));
