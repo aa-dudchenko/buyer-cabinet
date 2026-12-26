@@ -17,6 +17,21 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine # та же версия, что в compose.yaml
+        env:
+          POSTGRES_USER: bc_owner
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U bc_owner"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://bc_owner:ci@127.0.0.1:5433/postgres
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6 # версия pnpm — из packageManager в package.json
@@ -32,28 +47,21 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
 
-  # Основная версия: SPA + API + D1. Включается переменной репозитория CLOUDFLARE_DEPLOY=true
-  worker:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_DEPLOY == 'true'
-    needs: check
+  # Проект поднимается с нуля ровно так, как написано в README
+  compose:
     runs-on: ubuntu-latest
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run deploy # сборка → миграции D1 → Worker
+      - run: cp .env.example .env
+      - run: docker compose up --build --wait --wait-timeout 120
+      - run: curl --fail --silent --show-error http://localhost:8787/api/ready
+      - if: failure()
+        run: docker compose logs
 
   # Зеркало: та же сборка без сервера, заявка работает в браузере
   pages:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: check
+    needs: [check, compose]
     runs-on: ubuntu-latest
     permissions:
       pages: write
