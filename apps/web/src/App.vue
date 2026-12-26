@@ -17,7 +17,7 @@ import ToastRegion from './components/ui/ToastRegion.vue';
 import { useOrder } from './composables/useOrder';
 import { provideNotify, useToast } from './composables/useToast';
 
-const REPO_URL = 'https://github.com/__OWNER__/buyer-cabinet';
+const REPO_URL = 'https://github.com/aa-dudchenko/buyer-cabinet';
 
 const { toast, showToast } = useToast();
 provideNotify(showToast);

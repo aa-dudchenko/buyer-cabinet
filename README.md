@@ -2,9 +2,8 @@
 
 Страница заявки для клиента торговой компании: что происходит с заказом, что подобрано у поставщиков, сколько это стоит, что делать дальше. Счёт можно скачать.
 
-**Демо:** __DEMO_URL__ — открывается без авторизации
-**Зеркало без сервера:** https://__OWNER__.github.io/buyer-cabinet/
-**Код:** https://github.com/__OWNER__/buyer-cabinet
+**Демо:** https://aa-dudchenko.github.io/buyer-cabinet/ — открывается без авторизации, работает в браузере без сервера
+**Код:** https://github.com/aa-dudchenko/buyer-cabinet
 
 <p>
   <img src="docs/screenshot-desktop.png" alt="Десктоп: состояние «Счёт выставлен»" width="72%">
