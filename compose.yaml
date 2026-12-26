@@ -1,0 +1,60 @@
+# docker compose up --build --wait   — всё вместе: http://localhost:8787
+# pnpm db:up                         — только база, для разработки и тестов
+name: buyer-cabinet
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: buyer_cabinet
+      POSTGRES_USER: bc_owner
+      POSTGRES_PASSWORD: ${BC_OWNER_PASSWORD:?скопируйте .env.example в .env}
+      BC_APP_PASSWORD: ${BC_APP_PASSWORD:?скопируйте .env.example в .env}
+    ports:
+      - 127.0.0.1:5433:5432
+    volumes:
+      - db:/var/lib/postgresql
+      - ./docker/init-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+    healthcheck:
+      # по TCP: во время первичной настройки база отвечает только через сокет
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, bc_owner, -d, buyer_cabinet]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  migrate:
+    image: buyer-cabinet
+    build: .
+    command: [node, dist/migrate.js]
+    environment:
+      MIGRATION_DATABASE_URL: postgres://bc_owner:${BC_OWNER_PASSWORD}@db:5432/buyer_cabinet
+      APP_DB_ROLE: bc_app
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    image: buyer-cabinet
+    build: .
+    environment:
+      DATABASE_URL: postgres://bc_app:${BC_APP_PASSWORD}@db:5432/buyer_cabinet
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8787}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-}
+      MAX_LIVE_SESSIONS: ${MAX_LIVE_SESSIONS:-}
+    ports:
+      - 127.0.0.1:8787:8787
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+volumes:
+  db:
