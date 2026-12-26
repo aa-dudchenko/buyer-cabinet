@@ -8,7 +8,6 @@ export interface HistoryEvent {
   at: string;
   title: string;
   details?: string;
-  byBuyer?: boolean;
 }
 
 export interface InvoiceView {
@@ -26,6 +25,8 @@ export interface OrderSnapshot {
   createdAt: string;
   processing: ProcessingStatus;
   payment: PaymentStatus;
+  /** Покупатель сообщил об оплате, но менеджер платежа не нашёл. */
+  paymentNotFound: boolean;
   decision: Decision | null;
   items: ItemView[];
   invoice: InvoiceView | null;

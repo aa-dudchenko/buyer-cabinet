@@ -2,10 +2,9 @@ import { availableDemoActions, isScenarioId, scenarioOf, type Decision, type Dem
 import { computed, onScopeDispose, readonly, ref, shallowRef } from 'vue';
 import { BackendError, type OrderBackend } from '../api/backend';
 import { httpBackend } from '../api/httpBackend';
-import { localBackend } from '../api/localBackend';
+import { forgetLocalOrder, hasLocalOrder, localBackend } from '../api/localBackend';
 import { toSnapshot } from '../domain/snapshot';
-
-export type Notify = (text: string, tone?: 'info' | 'error') => void;
+import type { Notify } from './useToast';
 
 const STATE_PARAM = 'state';
 const REFRESH_AFTER_MS = 10_000;
@@ -20,6 +19,7 @@ export function useOrder(notify: Notify, preferred: OrderBackend = import.meta.e
   const booted = ref(false);
   let syncedAt = 0;
   let mutations = 0;
+  let refreshing = false;
 
   const snapshot = computed(() => (booted.value && state.value ? toSnapshot(state.value, backend.value.invoiceHref) : null));
   const scenario = computed(() => (state.value ? scenarioOf(state.value) : null));
@@ -31,6 +31,8 @@ export function useOrder(notify: Notify, preferred: OrderBackend = import.meta.e
   }
 
   async function start() {
+    // Действия, сделанные без сервера, есть только в этой вкладке. Терять их при перезагрузке нельзя: вернуться к серверу решает посетитель
+    if (hasLocalOrder()) backend.value = localBackend;
     try {
       accept(await backend.value.load());
     } catch {
@@ -41,14 +43,19 @@ export function useOrder(notify: Notify, preferred: OrderBackend = import.meta.e
     booted.value = true;
   }
 
-  /** Ссылка ?state=… применяется один раз и уходит из адреса: иначе перезагрузка стирала бы действия. */
+  /** Ссылка ?state=… применяется один раз. Не вышло (например, лимит запросов) — остаётся в адресе, чтобы сработала перезагрузка. */
   async function applyStateParam() {
+    const requested = new URL(window.location.href).searchParams.get(STATE_PARAM);
+    if (isScenarioId(requested) && requested !== scenario.value) await goTo(requested);
+    else dropStateParam();
+  }
+
+  /** После любого действия параметр в адресе уже вреден: перезагрузка стёрла бы сделанное. */
+  function dropStateParam() {
     const url = new URL(window.location.href);
-    const requested = url.searchParams.get(STATE_PARAM);
-    if (requested === null) return;
+    if (!url.searchParams.has(STATE_PARAM)) return;
     url.searchParams.delete(STATE_PARAM);
     window.history.replaceState(null, '', url);
-    if (isScenarioId(requested) && requested !== scenario.value) await goTo(requested);
   }
 
   /** Одно действие за раз: повторный клик, пока ждём ответ, игнорируется. */
@@ -58,6 +65,7 @@ export function useOrder(notify: Notify, preferred: OrderBackend = import.meta.e
     mutations++;
     try {
       accept(await run(backend.value, state.value));
+      dropStateParam();
       return true;
     } catch (e) {
       const { code, message } = e instanceof BackendError ? e : new BackendError('unknown', 'Что-то пошло не так. Обновите страницу');
@@ -97,13 +105,16 @@ export function useOrder(notify: Notify, preferred: OrderBackend = import.meta.e
 
   /** Вернулись на вкладку — подтягиваем изменения из других вкладок. */
   async function refresh() {
-    if (document.visibilityState !== 'visible' || backend.value.mode !== 'live' || pending.value || Date.now() - syncedAt < REFRESH_AFTER_MS) return;
+    if (document.visibilityState !== 'visible' || backend.value.mode !== 'live' || pending.value || refreshing || Date.now() - syncedAt < REFRESH_AFTER_MS) return;
+    refreshing = true;
     const seen = mutations;
     try {
       const fresh = await backend.value.load();
       if (seen === mutations) accept(fresh); // пока ждали, покупатель успел что-то сделать — ответ устарел
     } catch {
       // фоновое обновление не должно мешать работе
+    } finally {
+      refreshing = false;
     }
   }
 
@@ -114,7 +125,8 @@ export function useOrder(notify: Notify, preferred: OrderBackend = import.meta.e
       const fresh = await preferred.load();
       backend.value = preferred;
       accept(fresh);
-      notify('Связь с сервером восстановлена');
+      notify(hasLocalOrder() ? 'Связь с сервером восстановлена. Показываем заявку с сервера: сделанное в браузере на неё не переносится' : 'Связь с сервером восстановлена');
+      forgetLocalOrder();
     } catch {
       notify('Сервер пока недоступен — продолжаем в браузере', 'error');
     } finally {

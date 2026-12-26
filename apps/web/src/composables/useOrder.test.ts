@@ -30,7 +30,10 @@ beforeEach(() => {
   sessionStorage.clear();
   window.history.replaceState(null, '', '/');
 });
-afterEach(() => scope.stop());
+afterEach(() => {
+  scope.stop();
+  vi.useRealTimers();
+});
 
 describe('useOrder', () => {
   it('сервер отвечает — работаем с ним, счёт берём из API', async () => {
@@ -85,6 +88,44 @@ describe('useOrder', () => {
     expect(window.location.search).toBe('');
     window.history.replaceState(null, '', '/?state=__proto__');
     expect((await open(localBackend)).scenario.value).toBe('decision');
+  });
+
+  it('действия без сервера переживают перезагрузку; к серверу возвращает только сам посетитель, и его предупреждают', async () => {
+    const offline = await open(live({ load: fail('offline') }));
+    await offline.goTo('shipped');
+    const load = vi.fn(async () => buildScenario('invoiced'));
+    const reopened = await open(live({ load }));
+    expect(reopened).toMatchObject({ mode: { value: 'local' }, scenario: { value: 'shipped' }, canReconnect: { value: true } });
+    expect(load).not.toHaveBeenCalled();
+
+    await reopened.reconnect();
+    expect(reopened).toMatchObject({ mode: { value: 'live' }, scenario: { value: 'invoiced' } });
+    expect(notify).toHaveBeenLastCalledWith(expect.stringContaining('не переносится'));
+    expect((await open(live())).mode.value).toBe('live');
+  });
+
+  it('?state=… не применился из-за лимита — остаётся в адресе; следующее действие его убирает', async () => {
+    window.history.replaceState(null, '', '/?state=completed');
+    const demoScenario = vi.fn(localBackend.demoScenario).mockImplementationOnce(fail('rate_limited'));
+    const o = await open(live({ demoScenario }));
+    expect(o.scenario.value).toBe('invoiced');
+    expect(window.location.search).toBe('?state=completed');
+    await o.goTo('decision');
+    expect(window.location.search).toBe('');
+  });
+
+  it('фоновое обновление: одно за раз, и ответ, устаревший из-за действия, отбрасывается', async () => {
+    vi.useFakeTimers();
+    const slow: ((s: OrderState) => void)[] = [];
+    const load = vi.fn<OrderBackend['load']>().mockResolvedValueOnce(buildScenario('invoiced')).mockImplementation(() => new Promise((resolve) => slow.push(resolve)));
+    const o = await open(live({ load }));
+    vi.advanceTimersByTime(11_000);
+    const both = [o.refresh(), o.refresh()];
+    expect(slow).toHaveLength(1);
+    await o.reportPayment();
+    slow[0]!(buildScenario('invoiced'));
+    await Promise.all(both);
+    expect(o.snapshot.value!.payment).toBe('verifying');
   });
 
   it('повреждённое хранилище не ломает локальный режим', async () => {

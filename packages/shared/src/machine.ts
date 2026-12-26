@@ -17,6 +17,7 @@ export type Command =
   | { type: 'exclude_items'; itemIds: number[] }
   | { type: 'issue_invoice' }
   | { type: 'confirm_payment' }
+  | { type: 'reject_payment' }
   | { type: 'ship'; trackingNumber: string }
   | { type: 'deliver' }
   | { type: 'cancel' };
@@ -189,6 +190,15 @@ export function decide(state: OrderState, command: Command, ctx: CommandContext)
       next.dates.paidAt = ctx.now;
       next.items = setFulfillment(state, 'assembling');
       log({ type: 'payment_confirmed', amountKopecks: state.invoice!.amountKopecks });
+      return next;
+
+    case 'reject_payment':
+      // платёж не нашли или о нём сообщили по ошибке: снова ждём оплату по тому же счёту
+      allow('invoiced');
+      require(state.payment === 'verifying', 'Покупатель не сообщал об оплате');
+      next.payment = 'awaiting_payment';
+      delete next.dates.paymentReportedAt;
+      log({ type: 'payment_not_found' });
       return next;
 
     case 'ship':

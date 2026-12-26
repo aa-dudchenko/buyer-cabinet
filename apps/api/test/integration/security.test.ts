@@ -131,7 +131,7 @@ describe('лимиты', () => {
     const v = h.visitor();
     await v.goto('invoiced');
     await h.sql('UPDATE orders SET version = 500');
-    expect(problem(await v.post(`${DEMO}/scenario`, { scenario: 'received' }))).toBe('429 rate_limited');
+    expect(problem(await v.post(`${DEMO}/scenario`, { scenario: 'received' }))).toBe('503 demo_capacity');
   });
 
   it('предел живых сессий → 503 demo_capacity, просмотр и начатые сессии продолжают работать', async () => {

@@ -44,26 +44,22 @@ export interface Payer {
  * Статус обработки заявки — что делает с заявкой компания.
  * Отдельно от оплаты: «счёт выставлен» и «ожидает оплаты» — два разных факта.
  */
-export const PROCESSING_STATUSES = [
-  'received', // заявка зарегистрирована, подбор не начат
-  'matching', // менеджер подбирает товары поставщиков
-  'awaiting_decision', // нужен ответ покупателя, без него работа стоит
-  'invoiced', // предложение готово, счёт выставлен
-  'assembling', // оплачено, поставщик комплектует
-  'shipped', // передано в доставку
-  'completed', // получено покупателем
-  'cancelled', // отменена до оплаты (терминальный)
-] as const;
-export type ProcessingStatus = (typeof PROCESSING_STATUSES)[number];
+export type ProcessingStatus =
+  | 'received' // заявка зарегистрирована, подбор не начат
+  | 'matching' // менеджер подбирает товары поставщиков
+  | 'awaiting_decision' // нужен ответ покупателя, без него работа стоит
+  | 'invoiced' // предложение готово, счёт выставлен
+  | 'assembling' // оплачено, поставщик комплектует
+  | 'shipped' // передано в доставку
+  | 'completed' // получено покупателем
+  | 'cancelled'; // отменена до оплаты (терминальный)
 
 /** Статус оплаты — движение денег, независимо от обработки. */
-export const PAYMENT_STATUSES = [
-  'not_invoiced', // действующего счёта нет — платить нечего
-  'awaiting_payment', // счёт выставлен, ждём оплату
-  'verifying', // покупатель сообщил об оплате, ждём зачисления
-  'paid', // деньги зачислены
-] as const;
-export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+export type PaymentStatus =
+  | 'not_invoiced' // действующего счёта нет — платить нечего
+  | 'awaiting_payment' // счёт выставлен, ждём оплату
+  | 'verifying' // покупатель сообщил об оплате, ждём зачисления
+  | 'paid'; // деньги зачислены
 
 /** Состояние строки заявки глазами покупателя. */
 export type ItemState =
@@ -126,6 +122,7 @@ export type EventPayload =
   | { type: 'invoice_issued'; number: string; amountKopecks: number; itemsCount: number }
   | { type: 'payment_reported' }
   | { type: 'payment_confirmed'; amountKopecks: number }
+  | { type: 'payment_not_found' }
   | { type: 'items_excluded'; itemIds: number[] }
   | { type: 'shipped'; trackingNumber: string }
   | { type: 'delivered' }

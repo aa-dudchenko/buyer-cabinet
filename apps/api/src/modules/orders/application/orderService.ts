@@ -3,24 +3,24 @@ import {
   DomainError,
   ORDER_NUMBER,
   SOURCE_SCENARIO,
+  applyOperation,
   buildScenario,
-  decide,
-  demoCommand,
-  type Command,
-  type DemoActionId,
+  type Operation as DomainOperation,
   type OrderState,
-  type ScenarioId,
 } from '@bc/shared';
 import { AppError } from '../../../platform/errors';
 import type { Clock, CommandRecord, InvoiceFiles, OrderStore, OrderTransaction } from './ports';
 import { withUtcTimestamps } from './timestamps';
 
+/** Готовое состояние можно открыть поверх любой версии, остальное — только с того экрана, который видел посетитель. */
 export type Operation =
-  | { kind: 'buyer'; command: Command; expectedVersion: number }
-  | { kind: 'demo_action'; action: DemoActionId; expectedVersion: number }
-  | { kind: 'demo_scenario'; scenario: ScenarioId };
+  | (Exclude<DomainOperation, { kind: 'demo_scenario' }> & { expectedVersion: number })
+  | Extract<DomainOperation, { kind: 'demo_scenario' }>;
 
-/** Больше стольких действий одна демо-заявка не принимает: журнал команд не растёт бесконечно. */
+/**
+ * Больше стольких действий одна демо-заявка не принимает: журнал команд не растёт бесконечно.
+ * Ответ — demo_capacity, а не rate_limited: ждать бесполезно, фронтенд продолжит в браузере.
+ */
 export const MAX_VERSION = 500;
 
 export interface OrderServiceDeps {
@@ -107,16 +107,12 @@ export function createOrderService({ store, invoiceFiles, clock, sessionTtlMs, m
 }
 
 function apply(current: OrderState, operation: Operation, now: Date): OrderState {
-  if (current.version >= MAX_VERSION) throw new AppError('rate_limited', 'Слишком много действий в одной демо-сессии');
-  if (operation.kind === 'demo_scenario') {
-    return withUtcTimestamps({ ...buildScenario(operation.scenario), version: current.version + 1 });
+  if (current.version >= MAX_VERSION) throw new AppError('demo_capacity', 'В этой демо-сессии слишком много действий');
+  if (operation.kind !== 'demo_scenario' && operation.expectedVersion !== current.version) {
+    throw new AppError('version_conflict', VERSION_CONFLICT);
   }
-  if (operation.expectedVersion !== current.version) throw new AppError('version_conflict', VERSION_CONFLICT);
-
-  const command = operation.kind === 'buyer' ? operation.command : demoCommand(current, operation.action);
-  if (!command) throw new AppError('invalid_transition', 'Это действие сейчас недоступно');
   try {
-    return decide(current, command, { actor: operation.kind === 'buyer' ? 'buyer' : 'manager', now: now.toISOString() });
+    return withUtcTimestamps(applyOperation(current, operation, now.toISOString()));
   } catch (e) {
     if (e instanceof DomainError) throw new AppError('invalid_transition', e.message, { cause: e });
     throw e;

@@ -1,5 +1,7 @@
 import type { LightMyRequestResponse } from 'fastify';
+import { DEMO_ACTION_IDS, SCENARIO_IDS } from '@bc/shared';
 import { describe, expect, it } from 'vitest';
+import { deleteExpiredSessions } from '../../src/modules/sessions/cleanup';
 import { DEMO, ORDER, PDF, order, problem, useHarness } from '../support/harness';
 
 const h = useHarness();
@@ -148,6 +150,85 @@ describe('гонки и повторы', () => {
       expect(o.invoice === null).toBe(o.processing === 'received');
     }
     await writes;
+  });
+
+  it('подтверждение оплаты против «платёж не найден»: побеждает ровно одно', async () => {
+    const v = h.visitor();
+    for (let round = 0; round < 10; round++) {
+      const { version } = await v.goto('verifying');
+      const send = (action: string) => v.post(`${DEMO}/actions`, { action, expectedVersion: version });
+      const [confirmed, rejected] = await Promise.all([send('confirm_payment'), send('reject_payment')]);
+      expect([confirmed.statusCode, rejected.statusCode].sort()).toEqual([200, 409]);
+      const o = await v.view();
+      expect(o.payment).toBe(confirmed.statusCode === 200 ? 'paid' : 'awaiting_payment');
+      expect(o.dates.paymentReportedAt === undefined).toBe(rejected.statusCode === 200);
+    }
+  });
+
+  it('шторм: действия, сценарии, повторы и чтения вперемешку на двух экземплярах сервера', async () => {
+    const v = h.visitor();
+    const start = await v.goto('received');
+    const twin = h.visitor(await h.startApp());
+    twin.cookie = v.cookie;
+    const pick = <T>(list: readonly T[], n: number) => list[n % list.length]!;
+    const applied = new Map<number, string>();
+    let writes = 0;
+    for (let wave = 0; wave < 12; wave++) {
+      const { version } = await v.view();
+      const results = await Promise.all(
+        Array.from({ length: 12 }, async (_, i) => {
+          const client = i % 2 ? v : twin;
+          if (i % 4 === 3) return void (await client.view());
+          const n = wave * 12 + i;
+          const headers = { 'idempotency-key': crypto.randomUUID() };
+          const send = (c: typeof v) =>
+            i === 0 ? c.post(`${DEMO}/scenario`, { scenario: pick(SCENARIO_IDS, n) }, headers) : c.post(`${DEMO}/actions`, { action: pick(DEMO_ACTION_IDS, n), expectedVersion: version }, headers);
+          return Promise.all([send(client), send(client === v ? twin : v)]); // тот же запрос дважды сразу
+        }),
+      );
+      for (const r of results.flat()) {
+        if (!r) continue;
+        expect([200, 409]).toContain(r.statusCode);
+        if (r.statusCode !== 200 || r.headers['idempotent-replayed']) continue;
+        writes++;
+        expect(applied.has(order(r).version)).toBe(false);
+        applied.set(order(r).version, r.body);
+      }
+    }
+    // каждая версия выдана ровно одной команде, пропусков нет, на экране — результат последней
+    const last = await v.view();
+    expect(last.version).toBe(start.version + writes);
+    expect(last).toEqual(JSON.parse(applied.get(last.version)!).order);
+    expect(await h.count('commands')).toBe(writes + 1);
+  });
+
+  it('сессия истекла и удаляется очисткой прямо во время действий: ни сбоев, ни обрывков', async () => {
+    for (let round = 0; round < 10; round++) {
+      const v = h.visitor();
+      const { version } = await v.goto('invoiced');
+      const old = v.cookie;
+      const responses = Promise.all([1, 2, 3].map(() => v.post(`${ORDER}/payment-report`, { expectedVersion: version })));
+      await h.sql(`UPDATE sessions SET created_at = now() - interval '2 days', expires_at = now() - interval '1 second'`);
+      await Promise.all([deleteExpiredSessions(h.db, new Date()), deleteExpiredSessions(h.db, new Date())]);
+      // действие, не заставшее сессию, не применяется к чужому экрану, а получает конфликт версий
+      for (const r of await responses) expect([200, 409]).toContain(r.statusCode);
+      expect(v.cookie).toBe(old);
+      expect(await h.count('sessions')).toBe(0);
+      expect((await v.view()).payment).toBe('awaiting_payment');
+    }
+    for (const table of ['orders', 'order_items', 'order_events', 'invoices', 'commands']) expect(await h.count(table)).toBe(0);
+  });
+
+  it('скачивание счёта во время отмены: либо файл, либо «отозван», но не сбой', async () => {
+    const v = h.visitor();
+    for (let round = 0; round < 10; round++) {
+      const { version } = await v.goto('invoiced');
+      const cancel = v.post(`${DEMO}/actions`, { action: 'cancel', expectedVersion: version });
+      const files = await Promise.all([1, 2, 3, 4].map(() => v.get(PDF)));
+      for (const r of files) expect([200, 404]).toContain(r.statusCode);
+      order(await cancel);
+      expect((await v.get(PDF)).statusCode).toBe(404);
+    }
   });
 
   it('занятая версия в журнале команд: запись откатывается целиком (второй рубеж)', async () => {

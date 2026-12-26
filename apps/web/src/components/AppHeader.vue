@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SUPPLIER } from '@bc/shared';
 import { ref } from 'vue';
 import { Eye, Moon, Sun } from '@lucide/vue';
 import { useTheme } from '../composables/useTheme';
@@ -28,7 +29,7 @@ function switchVision() {
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
           <circle cx="12" cy="12" r="9" fill="none" stroke="var(--accent)" stroke-width="5" />
         </svg>
-        <span><b>Учебный поставщик</b> <span class="app-header__product">Кабинет покупателя</span></span>
+        <span><b>{{ SUPPLIER.brand }}</b> <span class="app-header__product">Кабинет покупателя</span></span>
       </a>
       <div class="app-header__side">
         <span v-if="payerName" class="app-header__account">{{ payerName }}</span>

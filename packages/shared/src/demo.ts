@@ -1,5 +1,5 @@
-import { canDecide, createOrder, decide, type Command, type CommandContext } from './machine';
-import { ORDER_NUMBER, SUPPLIER_NAME, sourceOffers, sourceOrder } from './source';
+import { DomainError, canDecide, createOrder, decide, type Command, type CommandContext } from './machine';
+import { ORDER_NUMBER, SUPPLIER, sourceOffers, sourceOrder } from './source';
 import type { OrderState } from './types';
 
 /**
@@ -25,8 +25,8 @@ export const SOURCE_SCENARIO: ScenarioId = 'invoiced';
 
 export const isScenarioId = (v: unknown): v is ScenarioId => SCENARIO_IDS.includes(v as ScenarioId);
 
-export const PARTIAL_MATCHED_COUNT = 6;
-export const DEMO_TRACKING_NUMBER = `DEMO-TRK-${ORDER_NUMBER}`;
+const PARTIAL_MATCHED_COUNT = 6;
+const DEMO_TRACKING_NUMBER = `DEMO-TRK-${ORDER_NUMBER}`;
 
 const PENDING_IDS = sourceOrder.items.filter((i) => !sourceOffers.some((o) => o.itemId === i.id)).map((i) => i.id);
 const FIRST_BATCH = sourceOffers.slice(0, PARTIAL_MATCHED_COUNT);
@@ -48,7 +48,7 @@ const STORY: { at: string; actor: CommandContext['actor']; command: Command; rea
 ];
 
 export function buildScenario(id: ScenarioId): OrderState {
-  let state = createOrder({ number: ORDER_NUMBER, payer: sourceOrder.payer, supplierName: SUPPLIER_NAME, items: sourceOrder.items.map(({ id, clientName, quantity, unit }) => ({ id, clientName, quantity, unit })) }, CREATED_AT);
+  let state = createOrder({ number: ORDER_NUMBER, payer: sourceOrder.payer, supplierName: SUPPLIER.legalName, items: sourceOrder.items.map(({ id, clientName, quantity, unit }) => ({ id, clientName, quantity, unit })) }, CREATED_AT);
   if (id === 'received') return state;
   for (const step of STORY) {
     state = decide(state, step.command, { actor: step.actor, now: step.at });
@@ -79,6 +79,7 @@ export const DEMO_ACTIONS = [
   { id: 'request_decision', label: 'Спросить покупателя' },
   { id: 'issue_invoice', label: 'Выставить счёт' },
   { id: 'confirm_payment', label: 'Подтвердить оплату' },
+  { id: 'reject_payment', label: 'Платёж не найден' },
   { id: 'ship', label: 'Отгрузить' },
   { id: 'deliver', label: 'Отметить доставку' },
   { id: 'exclude_pending', label: 'Исключить позицию 10' },
@@ -110,6 +111,20 @@ export function demoCommand(s: OrderState, action: DemoActionId): Command | null
     default:
       return { type: action };
   }
+}
+
+export type Operation =
+  | { kind: 'buyer'; command: Command }
+  | { kind: 'demo_action'; action: DemoActionId }
+  | { kind: 'demo_scenario'; scenario: ScenarioId };
+
+/** Всё, что посетитель может сделать с заявкой. Одно место для сервера и браузера. */
+export function applyOperation(current: OrderState, operation: Operation, now: string): OrderState {
+  if (operation.kind === 'demo_scenario') return { ...buildScenario(operation.scenario), version: current.version + 1 };
+  if (operation.kind === 'buyer') return decide(current, operation.command, { actor: 'buyer', now });
+  const command = demoCommand(current, operation.action);
+  if (!command) throw new DomainError('invalid_transition', 'Это действие сейчас недоступно');
+  return decide(current, command, { actor: 'manager', now });
 }
 
 export function availableDemoActions(s: OrderState): DemoActionId[] {

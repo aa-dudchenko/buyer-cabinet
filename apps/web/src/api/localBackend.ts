@@ -1,4 +1,4 @@
-import { DomainError, INVOICE_PDF_PATH, ORDER_NUMBER, SOURCE_SCENARIO, buildScenario, decide, demoCommand, type Command, type CommandContext, type OrderState } from '@bc/shared';
+import { DomainError, INVOICE_PDF_PATH, ORDER_NUMBER, SOURCE_SCENARIO, applyOperation, buildScenario, type Operation, type OrderState } from '@bc/shared';
 import { BackendError, assetUrl, type OrderBackend } from './backend';
 
 const STORAGE_KEY = 'bc-order-v1';
@@ -21,10 +21,20 @@ function save(state: OrderState): OrderState {
   return state;
 }
 
-function run(current: OrderState, command: Command | null, actor: CommandContext['actor']): OrderState {
-  if (!command) throw new BackendError('invalid_transition', 'Это действие сейчас недоступно');
+/** Есть ли в этой вкладке действия, которых нет на сервере. */
+export const hasLocalOrder = () => read() !== null;
+
+export function forgetLocalOrder() {
   try {
-    return save(decide(current, command, { actor, now: new Date().toISOString() }));
+    sessionStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // хранилище запрещено — забывать нечего
+  }
+}
+
+function run(current: OrderState, operation: Operation): OrderState {
+  try {
+    return save(applyOperation(current, operation, new Date().toISOString()));
   } catch (e) {
     if (e instanceof DomainError) throw new BackendError(e.code, e.message);
     throw e;
@@ -35,9 +45,9 @@ function run(current: OrderState, command: Command | null, actor: CommandContext
 export const localBackend: OrderBackend = {
   mode: 'local',
   load: async () => read() ?? buildScenario(SOURCE_SCENARIO),
-  answerDecision: async (current, answer) => run(current, { type: 'answer_decision', answer }, 'buyer'),
-  reportPayment: async (current) => run(current, { type: 'report_payment' }, 'buyer'),
-  demoAction: async (current, action) => run(current, demoCommand(current, action), 'manager'),
-  demoScenario: async (scenario, current) => save({ ...buildScenario(scenario), version: current.version + 1 }),
+  answerDecision: async (current, answer) => run(current, { kind: 'buyer', command: { type: 'answer_decision', answer } }),
+  reportPayment: async (current) => run(current, { kind: 'buyer', command: { type: 'report_payment' } }),
+  demoAction: async (current, action) => run(current, { kind: 'demo_action', action }),
+  demoScenario: async (scenario, current) => run(current, { kind: 'demo_scenario', scenario }),
   invoiceHref: () => assetUrl(INVOICE_PDF_PATH),
 };

@@ -66,6 +66,65 @@ test('действия менеджера доводят заявку до ко�
   await expect(page.getByRole('group', { name: 'Действия за менеджера' })).toHaveCount(0);
 });
 
+test('ошибочное сообщение об оплате: менеджер не нашёл платёж, покупатель сообщает снова', async ({ page }) => {
+  await page.goto('./?state=invoiced');
+  await page.getByRole('button', { name: 'Сообщить об оплате' }).click();
+  await page.getByRole('button', { name: 'Платёж не найден' }).click();
+  await expect(title(page)).toHaveText('Платёж пока не нашли');
+  await expect(page.getByRole('button', { name: 'Отменить заявку' })).toBeVisible();
+  await page.getByRole('button', { name: 'Сообщить об оплате' }).click();
+  await expect(title(page)).toHaveText('Проверяем поступление оплаты');
+});
+
+test('двойные клики: действие выполняется один раз, файл скачивается один', async ({ page }) => {
+  let downloads = 0;
+  page.on('download', () => downloads++);
+  await page.goto('./?state=invoiced');
+  await page.getByTestId('invoice-download').first().dblclick();
+  await expect.poll(() => downloads).toBe(1);
+  await page.getByRole('button', { name: 'Сообщить об оплате' }).dblclick();
+  await expect(title(page)).toHaveText('Проверяем поступление оплаты');
+  await expect(page.getByText('Вы сообщили об оплате', { exact: true })).toHaveCount(2); // шаг оплаты и одна запись истории
+  await expect(page.getByText('Заявка успела измениться')).toHaveCount(0);
+  expect(downloads).toBe(1);
+});
+
+test('счёт не скачался и копировать нельзя: страница говорит об этом', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) } }));
+  await page.goto('./');
+  await expect(title(page)).toHaveText('Счёт выставлен — можно оплачивать');
+  await page.route(/\/pdf$|\.pdf$/, (r) => r.abort());
+  await page.getByTestId('invoice-download').first().click();
+  await expect(page.getByText('Счёт не скачался. Нет связи с сервером')).toBeVisible();
+  await page.getByRole('button', { name: 'Скопировать ИНН' }).click();
+  await expect(page.getByText('Браузер не дал скопировать ИНН')).toBeVisible();
+});
+
+test('первое действие сразу в двух вкладках: одна сессия, вторая вкладка узнаёт об изменении', async ({ page, context }) => {
+  test.skip(!isLive(), 'сессии есть только на сервере');
+  const second = await context.newPage();
+  const cookies = new Set<string>();
+  for (const p of [page, second]) {
+    p.on('response', async (r) => {
+      const cookie = r.request().method() === 'POST' && (await r.headerValue('set-cookie'));
+      if (cookie) cookies.add(cookie);
+    });
+    await p.goto('./');
+    await expect(title(p)).toHaveText('Счёт выставлен — можно оплачивать');
+  }
+  await Promise.all([
+    page.getByRole('button', { name: 'Сообщить об оплате' }).click(),
+    second.getByRole('button', { name: 'Подтвердить оплату' }).click(),
+  ]);
+  // кто успел первым, того и действие; второй видит предупреждение
+  const conflicts = async () => (await page.getByText('Заявка успела измениться').count()) + (await second.getByText('Заявка успела измениться').count());
+  await expect.poll(conflicts).toBe(1);
+  expect(cookies.size).toBe(1);
+  await page.reload();
+  await second.reload();
+  await expect(title(second)).toHaveText(await title(page).innerText());
+});
+
 test('две вкладки: действие на устаревшем экране не проходит молча', async ({ page, context }) => {
   test.skip(!isLive(), 'общее состояние вкладок есть только на сервере');
   await page.goto('./?state=invoiced');
@@ -94,8 +153,12 @@ test('API пропал посреди работы: покупатель вид�
   await page.getByRole('button', { name: /В доставке/ }).click();
   await expect(title(page)).toHaveText('Заказ в пути');
   await expect(page.getByTestId('demo-mode')).toHaveText('Работает в браузере, без сервера');
+  // сделанное в браузере переживает перезагрузку, даже если сервер уже вернулся
   await page.unroute('**/api/**');
+  await page.reload();
+  await expect(title(page)).toHaveText('Заказ в пути');
   await page.getByRole('button', { name: 'Подключиться' }).click();
+  await expect(page.getByText('не переносится')).toBeVisible();
   await expect(page.getByTestId('demo-mode')).toHaveText('Данные на сервере');
 });
 

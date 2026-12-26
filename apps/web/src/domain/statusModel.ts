@@ -116,10 +116,14 @@ export interface StatusCopy {
   yourPart: string;
   action: StatusAction;
   next?: string;
-  tone: Tone;
 }
 
+/** Слово по числу: одна позиция — первое, несколько — второе. */
+const oneOrMany = (n: number, one: string, many: string) => (n === 1 ? one : many);
 const quoted = (items: readonly ItemView[]) => items.map((i) => `«${i.clientName}»`).join(', ');
+
+const excludedText = (items: readonly ItemView[]) =>
+  `${oneOrMany(items.length, 'Позиция', 'Позиции')} ${quoted(items)} ${oneOrMany(items.length, 'исключена', 'исключены')} из заявки`;
 
 export function describeStatus(s: OrderSnapshot): StatusCopy {
   const c = countItems(s.items);
@@ -130,7 +134,6 @@ export function describeStatus(s: OrderSnapshot): StatusCopy {
   switch (s.processing) {
     case 'received':
       return {
-        tone: 'neutral',
         title: 'Заявка принята — скоро начнём подбор',
         text: `Мы получили заявку на ${positions(c.total)} и передали её менеджеру. Он подберёт товары у поставщиков, уточнит цены и сроки отгрузки.`,
         yourPart: nothingNeeded,
@@ -141,9 +144,8 @@ export function describeStatus(s: OrderSnapshot): StatusCopy {
     case 'matching':
       if (searching.length === 0) {
         return {
-          tone: 'info',
           title: 'Подбор завершён — готовим счёт',
-          text: `Подобрали ${positions(c.matched)} на ${formatRub(c.pricedKopecks)}.${excluded.length ? ` ${excluded.length > 1 ? 'Позиции' : 'Позиция'} ${quoted(excluded)} ${excluded.length > 1 ? 'исключены' : 'исключена'} из заявки.` : ''}`,
+          text: `Подобрали ${positions(c.matched)} на ${formatRub(c.pricedKopecks)}.${excluded.length ? ` ${excludedText(excluded)}.` : ''}`,
           yourPart: nothingNeeded,
           action: 'none',
           next: 'Менеджер проверит предложение и выставит счёт — он появится на этой странице.',
@@ -151,7 +153,6 @@ export function describeStatus(s: OrderSnapshot): StatusCopy {
       }
       if (s.decision === 'wait_all') {
         return {
-          tone: 'info',
           title: 'Ищем оставшиеся товары',
           text: `Готово ${c.matched} из ${c.total} позиций. ${capitalize(quoted(searching))} ещё ищем у поставщиков.`,
           yourPart: 'Вы решили дождаться всех позиций. Если планы изменились, счёт на подобранные товары можно получить сразу.',
@@ -160,7 +161,6 @@ export function describeStatus(s: OrderSnapshot): StatusCopy {
         };
       }
       return {
-        tone: 'info',
         title: 'Подбираем товары у поставщиков',
         text: `Готово ${c.matched} из ${c.total} позиций. Подобранные товары и цены уже видны в списке — это предварительное предложение, оно ещё может уточниться.`,
         yourPart: nothingNeeded,
@@ -170,7 +170,6 @@ export function describeStatus(s: OrderSnapshot): StatusCopy {
 
     case 'awaiting_decision':
       return {
-        tone: 'warning',
         title: 'Нужен ваш ответ, чтобы продолжить',
         text: `Мы подобрали ${c.matched} из ${c.total} позиций на ${formatRub(c.pricedKopecks)}. ${capitalize(quoted(searching))} пока ищем у поставщиков — это может занять время.`,
         yourPart: `Выставить счёт на ${positions(c.matched)} сейчас, не дожидаясь остальных?`,
@@ -183,19 +182,26 @@ export function describeStatus(s: OrderSnapshot): StatusCopy {
       const rest = searching.length ? ` ${capitalize(quoted(searching))} ещё ищем.` : '';
       if (s.payment === 'verifying') {
         return {
-          tone: 'info',
           title: 'Проверяем поступление оплаты',
           text: `Спасибо, что сообщили об оплате счёта ${inv.number}. Банковский перевод обычно зачисляется в течение одного рабочего дня.`,
-          yourPart: 'От вас ничего не требуется. Если платёж не найдём, напишем вам.',
+          yourPart: 'От вас ничего не требуется. Если платёж не найдём, сообщим здесь же.',
           action: 'none',
           next: 'Как только деньги поступят, поставщик начнёт комплектацию заказа.',
         };
       }
+      if (s.paymentNotFound) {
+        return {
+          title: 'Платёж пока не нашли',
+          text: `Оплата по счёту ${inv.number} на ${formatRub(inv.amountKopecks)} не поступила. Счёт действует.${rest}`,
+          yourPart: 'Проверьте, ушёл ли платёж и верно ли указан номер счёта. Когда оплатите, сообщите ещё раз.',
+          action: 'pay',
+          next: 'Если деньги списали, а платежа мы не видим, напишите менеджеру.',
+        };
+      }
       return {
-        tone: 'warning',
         title: 'Счёт выставлен — можно оплачивать',
         text: `Подобрали ${c.matched} из ${c.total} позиций и выставили счёт ${inv.number} на ${formatRub(inv.amountKopecks)}.${rest}`,
-        yourPart: 'Оплатите счёт по реквизитам из PDF и сообщите об оплате — так мы быстрее найдём платёж.',
+        yourPart: 'Оплатите счёт и сообщите об оплате — так мы быстрее найдём платёж.',
         action: 'pay',
         next: 'После зачисления оплаты поставщик начнёт комплектацию. Срок отгрузки каждой позиции указан в списке товаров.',
       };
@@ -203,9 +209,8 @@ export function describeStatus(s: OrderSnapshot): StatusCopy {
 
     case 'assembling':
       return {
-        tone: 'info',
         title: 'Оплата получена — комплектуем заказ',
-        text: `${etaSummary(s.items)}${searching.length ? ` ${capitalize(quoted(searching))} продолжаем искать — отгрузим отдельно.` : ''}`,
+        text: `${etaSummary(s.items)}${searching.length ? ` ${capitalize(quoted(searching))} продолжаем искать: если найдём, отгрузим отдельно.` : ''}`,
         yourPart: nothingNeeded,
         action: 'none',
         next: 'Сообщим, когда передадим заказ в доставку, и пришлём трек-номер.',
@@ -213,28 +218,27 @@ export function describeStatus(s: OrderSnapshot): StatusCopy {
 
     case 'shipped':
       return {
-        tone: 'info',
         title: 'Заказ в пути',
-        text: `${capitalize(positions(c.matched))} ${c.matched === 1 ? 'передана' : 'переданы'} в доставку ${formatDay(s.dates.shippedAt!)}. Трек-номер: ${s.trackingNumber}.`,
+        text: `${capitalize(positions(c.matched))} ${oneOrMany(c.matched, 'передана', 'переданы')} в доставку ${formatDay(s.dates.shippedAt!)}. Трек-номер: ${s.trackingNumber}.`,
         yourPart: 'При получении проверьте количество и целостность упаковки.',
         action: 'none',
-        next: 'После получения заявка будет закрыта.',
+        next: searching.length
+          ? `${capitalize(quoted(searching))} ещё ищем: если найдём, выставим отдельный счёт, если нет — исключим из заявки. До этого заявка останется открытой.`
+          : 'После получения заявка будет закрыта.',
       };
 
     case 'completed':
       return {
-        tone: 'success',
         title: 'Заказ выполнен',
-        text: `${capitalize(positions(c.matched))} ${c.matched === 1 ? 'получена' : 'получены'} ${formatDay(s.dates.deliveredAt!)}.${excluded.length ? ` ${excluded.length > 1 ? 'Позиции' : 'Позиция'} ${quoted(excluded)} ${excluded.length > 1 ? 'исключены' : 'исключена'} из заявки: поставщики не смогли ${excluded.length > 1 ? 'их' : 'её'} предложить.` : ''}`,
+        text: `${capitalize(positions(c.matched))} ${oneOrMany(c.matched, 'получена', 'получены')} ${formatDay(s.dates.deliveredAt!)}.${excluded.length ? ` ${excludedText(excluded)}: поставщики не смогли ${oneOrMany(excluded.length, 'её', 'их')} предложить.` : ''}`,
         yourPart: 'Если с поставкой что-то не так, напишите менеджеру.',
         action: 'none',
       };
 
     case 'cancelled':
       return {
-        tone: 'danger',
         title: 'Заявка отменена',
-        text: 'Работа по заявке остановлена, выставленные счета отозваны — оплачивать их не нужно.',
+        text: s.dates.invoicedAt ? 'Работа по заявке остановлена, выставленный счёт отозван — оплачивать его не нужно.' : 'Работа по заявке остановлена.',
         yourPart: nothingNeeded,
         action: 'none',
       };
@@ -263,8 +267,6 @@ export interface TotalCopy {
   amountKopecks: number | null;
   caption: string;
   note: string;
-  /** Итог окончательный или ещё может измениться. */
-  isFinal: boolean;
 }
 
 export function describeTotal(s: OrderSnapshot): TotalCopy {
@@ -273,20 +275,19 @@ export function describeTotal(s: OrderSnapshot): TotalCopy {
   const openText = `${positions(open)} ещё в подборе`;
 
   if (s.processing === 'cancelled') {
-    return { amountKopecks: null, caption: 'Заявка отменена', note: 'Оплачивать ничего не нужно.', isFinal: true };
+    return { amountKopecks: null, caption: 'Заявка отменена', note: 'Оплачивать ничего не нужно.' };
   }
   if (c.matched === 0) {
-    return { amountKopecks: null, caption: 'Сумма появится после подбора', note: 'Покажем цену каждой позиции, как только подберём товар.', isFinal: false };
+    return { amountKopecks: null, caption: 'Сумма появится после подбора', note: 'Покажем цену каждой позиции, как только подберём товар.' };
   }
   if (!s.invoice && open === 0) {
-    return { amountKopecks: c.pricedKopecks, caption: `Предварительно · за ${positions(c.matched)}`, note: 'Подбор завершён, цены зафиксируем в счёте.', isFinal: false };
+    return { amountKopecks: c.pricedKopecks, caption: `Предварительно · за ${positions(c.matched)}`, note: 'Подбор завершён, цены зафиксируем в счёте.' };
   }
   if (!s.invoice) {
     return {
       amountKopecks: c.pricedKopecks,
       caption: `Предварительно · за ${c.matched} из ${c.total} ${plural(c.total, ['позиции', 'позиций', 'позиций'])}`,
-      note: `Итог может вырасти: ${openText}, ${open === 1 ? 'её' : 'их'} цена пока неизвестна. Неоценённые позиции в сумму не входят.`,
-      isFinal: false,
+      note: `Итог может вырасти: ${openText}, ${oneOrMany(open, 'её', 'их')} цена пока неизвестна. Неоценённые позиции в сумму не входят.`,
     };
   }
   const paid = s.payment === 'paid';
@@ -294,15 +295,13 @@ export function describeTotal(s: OrderSnapshot): TotalCopy {
     return {
       amountKopecks: s.invoice.amountKopecks,
       caption: `${paid ? 'Оплачено' : 'К оплате'} по счёту ${s.invoice.number}`,
-      note: `${capitalize(openText)} и не ${open === 1 ? 'входит' : 'входят'} в сумму. Когда подберём, выставим отдельный счёт — сумма этого счёта не изменится.`,
-      isFinal: false,
+      note: `${capitalize(openText)} и не ${oneOrMany(open, 'входит', 'входят')} в сумму. Когда подберём, выставим отдельный счёт — сумма этого счёта не изменится.`,
     };
   }
   return {
     amountKopecks: s.invoice.amountKopecks,
     caption: `Итог заявки · ${paid ? 'оплачено' : 'к оплате'}`,
-    note: c.excluded ? `${capitalize(positions(c.excluded))} ${c.excluded === 1 ? 'исключена' : 'исключены'} из заявки и не ${c.excluded === 1 ? 'оплачивается' : 'оплачиваются'}.` : 'Все позиции заявки включены в счёт.',
-    isFinal: true,
+    note: c.excluded ? `${capitalize(positions(c.excluded))} ${oneOrMany(c.excluded, 'исключена', 'исключены')} из заявки и не ${oneOrMany(c.excluded, 'оплачивается', 'оплачиваются')}.` : 'Все позиции заявки включены в счёт.',
   };
 }
 

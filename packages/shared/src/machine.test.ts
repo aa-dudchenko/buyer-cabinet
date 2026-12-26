@@ -134,6 +134,18 @@ describe('машина состояний', () => {
     expect(after.invoice).toEqual(s.invoice);
   });
 
+  it('платёж не найден: счёт тот же, снова ждём оплату; можно сообщить ещё раз или отменить', () => {
+    const reported = buildScenario('verifying');
+    const rejected = decide(reported, { type: 'reject_payment' }, manager);
+    expect(rejected).toMatchObject({ processing: 'invoiced', payment: 'awaiting_payment', invoice: reported.invoice });
+    expect(rejected.dates.paymentReportedAt).toBeUndefined();
+    expect(reported.dates.paymentReportedAt).toBeDefined();
+    expect(decide(rejected, { type: 'report_payment' }, buyer).payment).toBe('verifying');
+    expect(code(() => decide(rejected, { type: 'cancel' }, manager))).toBe('ok');
+    expect(code(() => decide(rejected, { type: 'reject_payment' }, manager))).toBe('invalid_transition');
+    expect(code(() => decide(reported, { type: 'reject_payment' }, buyer))).toBe('forbidden_command');
+  });
+
   it('отмена отзывает счёт', () => {
     expect(decide(buildScenario('invoiced'), { type: 'cancel' }, manager)).toMatchObject({ processing: 'cancelled', payment: 'not_invoiced', invoice: null });
   });

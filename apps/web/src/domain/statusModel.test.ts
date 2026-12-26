@@ -28,16 +28,14 @@ describe('тексты и расчёты для покупателя', () => {
     }
   });
 
-  it('итог: неокончательный, пока есть позиции в подборе; до подбора суммы нет', () => {
-    expect(describeTotal(snap('matching'))).toMatchObject({ amountKopecks: 6_432_400, isFinal: false });
-    expect(describeTotal(snap('invoiced')).isFinal).toBe(false);
-    expect(describeTotal(snap('completed')).isFinal).toBe(true);
+  it('итог: может вырасти, пока есть позиции в подборе; до подбора суммы нет', () => {
+    expect(describeTotal(snap('matching'))).toMatchObject({ amountKopecks: 6_432_400, note: expect.stringContaining('может вырасти') });
+    expect(describeTotal(snap('completed')).caption).toBe('Итог заявки · оплачено');
     expect(describeTotal(snap('received')).amountKopecks).toBeNull();
   });
 
   it('«дождаться всех»: ответ можно изменить, но действие не помечено срочным', () => {
-    const copy = describeStatus(view(waiting()));
-    expect(copy).toMatchObject({ action: 'change_decision', tone: 'info' });
+    expect(describeStatus(view(waiting())).action).toBe('change_decision');
   });
 
   it('все позиции закрыты до счёта: не обещаем рост итога', () => {
@@ -53,10 +51,29 @@ describe('тексты и расчёты для покупателя', () => {
     expect(describeTotal(s).amountKopecks).toBeNull();
   });
 
-  it('история: новые события сверху, действия покупателя помечены', () => {
+  it('отмена: про отозванный счёт пишем, только если он был', () => {
+    const cancelled = (id: ScenarioId) => describeStatus(view(manager(buildScenario(id), 'cancel'))).text;
+    expect(cancelled('invoiced')).toContain('счёт отозван');
+    expect(cancelled('matching')).not.toContain('счёт');
+  });
+
+  it('платёж не найден: покупатель видит это, пока не сообщит об оплате снова', () => {
+    const rejected = manager(buildScenario('verifying'), 'reject_payment');
+    expect(describeStatus(view(rejected))).toMatchObject({ title: 'Платёж пока не нашли', action: 'pay' });
+    const again = decide(rejected, { type: 'report_payment' }, { actor: 'buyer', now });
+    expect(describeStatus(view(again)).title).toBe('Проверяем поступление оплаты');
+  });
+
+  it('в доставке: закрытие обещаем, только когда искать больше нечего', () => {
+    const shipped = buildScenario('shipped');
+    expect(describeStatus(view(shipped)).next).toContain('останется открытой');
+    expect(describeStatus(view(manager(shipped, 'exclude_pending'))).next).toBe('После получения заявка будет закрыта.');
+  });
+
+  it('история: новые события сверху', () => {
     const { history } = snap('verifying');
-    expect(history[0]).toMatchObject({ title: 'Вы сообщили об оплате', byBuyer: true });
-    expect(history.at(-1)).toMatchObject({ title: 'Заявка получена', byBuyer: false });
+    expect(history[0]).toMatchObject({ title: 'Вы сообщили об оплате' });
+    expect(history.at(-1)).toMatchObject({ title: 'Заявка получена' });
   });
 
   it('сводка по срокам группирует позиции', () => {

@@ -15,11 +15,12 @@ import SummaryCard from './components/SummaryCard.vue';
 import SkeletonBlock from './components/ui/SkeletonBlock.vue';
 import ToastRegion from './components/ui/ToastRegion.vue';
 import { useOrder } from './composables/useOrder';
-import { useToast } from './composables/useToast';
+import { provideNotify, useToast } from './composables/useToast';
 
 const REPO_URL = 'https://github.com/__OWNER__/buyer-cabinet';
 
 const { toast, showToast } = useToast();
+provideNotify(showToast);
 const { snapshot, scenario, demoActions, pending, mode, canReconnect, answer, reportPayment, act, goTo, reconnect } = useOrder(showToast);
 
 /**

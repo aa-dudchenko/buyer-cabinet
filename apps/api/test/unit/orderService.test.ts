@@ -63,7 +63,7 @@ describe('команда над своей копией', () => {
 
   it('повтор работает и на пределе числа действий, новая команда — нет', async () => {
     stored = own({ version: MAX_VERSION });
-    await expect(execute({ kind: 'demo_scenario', scenario: 'received' })).rejects.toMatchObject({ code: 'rate_limited' });
+    await expect(execute({ kind: 'demo_scenario', scenario: 'received' })).rejects.toMatchObject({ code: 'demo_capacity' });
     done = { kind: 'demo_scenario', scenario: 'received' };
     expect((await execute({ kind: 'demo_scenario', scenario: 'received' })).replayed).toBe(true);
   });

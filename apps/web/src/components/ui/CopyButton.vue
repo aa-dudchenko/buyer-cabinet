@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { Check, Copy } from '@lucide/vue';
 import { onBeforeUnmount, ref } from 'vue';
+import { useNotify } from '../../composables/useToast';
 import IconButton from './IconButton.vue';
 
 /** Копирование ИНН, КПП, номера заявки — того, что покупатель вставляет в платёжку или письмо. */
 const props = defineProps<{ value: string; label: string }>();
 
+const notify = useNotify();
 const copied = ref(false);
 let timer: number | undefined;
 
@@ -16,7 +18,7 @@ async function copy() {
     window.clearTimeout(timer);
     timer = window.setTimeout(() => (copied.value = false), 1600);
   } catch {
-    /* буфер обмена недоступен (http, старый браузер) — значение остаётся видимым для ручного копирования */
+    notify(`Браузер не дал скопировать ${props.label}. Выделите значение и скопируйте вручную`, 'error'); // http, запрет, старый браузер
   }
 }
 
