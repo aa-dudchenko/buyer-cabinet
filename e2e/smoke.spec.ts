@@ -117,6 +117,37 @@ test('тема: как в системе, выбор переживает пер
   await expect(html).toHaveAttribute('data-theme', 'dark');
 });
 
+test('режим для слабовидящих: настройки сохраняются, 200% без прокрутки, контраст 7:1', async ({ page }) => {
+  const html = page.locator('html');
+  const settings = page.getByText('Настройки отображения');
+  await page.goto('./?state=invoiced');
+  await expect(title(page)).toHaveText('Счёт выставлен — можно оплачивать');
+  await page.getByRole('button', { name: 'Для слабовидящих' }).click();
+  await page.getByRole('radio', { name: '200%' }).check();
+  await page.getByRole('radio', { name: 'Увеличенные' }).check();
+
+  for (const [name, theme] of [['Чёрным по белому', 'light'], ['Белым по чёрному', 'dark']] as const) {
+    await page.getByRole('radio', { name }).check();
+    await expect(html).toHaveAttribute('data-theme', theme);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+    const { violations } = await new AxeBuilder({ page }).options({ rules: { 'color-contrast-enhanced': { enabled: true } } }).analyze();
+    expect(violations.map((v) => `${theme} ${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)).toEqual([]);
+  }
+
+  // при следующем визите режим действует сразу, а настройки свёрнуты и не отодвигают заявку
+  await page.reload();
+  await expect(html).toHaveAttribute('data-vision', '200');
+  await expect(html).toHaveAttribute('data-vision-spacing', 'wide');
+  await expect(settings).toBeVisible();
+  await expect(page.getByRole('radio', { name: '200%' })).toBeHidden();
+  await settings.click();
+  await expect(page.getByRole('radio', { name: '200%' })).toBeChecked();
+
+  await page.getByRole('button', { name: 'Обычная версия' }).click();
+  await expect(html).not.toHaveAttribute('data-vision');
+});
+
 for (const state of STATES) {
   test(`состояние ${state}: без ошибок, без горизонтальной прокрутки, доступность`, async ({ page }) => {
     const errors: string[] = [];
@@ -135,7 +166,7 @@ for (const state of STATES) {
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       // цвета меняются плавно: контраст меряем после перехода, а не посреди него
       await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
-      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice']).analyze();
       expect(violations.map((v) => `${theme} ${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)).toEqual([]);
     }
     expect(errors).toEqual([]);
