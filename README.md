@@ -98,10 +98,11 @@ stateDiagram-v2
 | **Vue 3 + TypeScript (strict), Vite** | Разметка, логика и стили компонента рядом; `computed` прямо выражает «статус → текст → интерфейс»; типы держат контракт данных |
 | **Scoped CSS + токены, свой небольшой UI-кит** | Для одной страницы готовая библиотека тяжелее, чем двенадцать своих компонентов |
 | **Композаблы вместо Pinia и Vue Router** | Страница одна, состояние — заявка и уведомление |
-| **Cloudflare Workers + D1** | Интерфейс и API на одном адресе, HTTPS и CDN из коробки, нет сервера, который надо обслуживать |
-| **Hono, valibot, чистый SQL** | Маленький API без лишних слоёв |
+| **Node.js + Fastify** | Зрелый сервер: изолированные плагины, журнал, корректная остановка. Интерфейс и API на одном адресе |
+| **PostgreSQL, Kysely, миграции на SQL** | Транзакции и ограничения целостности; запросы видны как SQL, но типизированы |
+| **valibot** | Строгая проверка ввода и настроек |
 | **Общий пакет `shared`** | Машина состояний и контракт одни для сервера и браузера |
-| **Vitest, Playwright, axe** | Правила — unit-тестами; API — в настоящем workerd с D1; сценарии и доступность — в браузере |
+| **Vitest, Playwright, axe** | Правила — unit-тестами; API — на настоящем PostgreSQL; сценарии и доступность — в браузере |
 
 Подробно о сервере: архитектура, API, безопасность, поведение при сбоях — [docs/backend.md](docs/backend.md).
 
@@ -112,7 +113,7 @@ SSR полезен там, где страницу должен быстро у�
 - **SEO не нужен.** Страница личная, в продакшене за авторизацией, индексировать её нельзя (`noindex`). Главный довод за SSR отпадает.
 - **Данные персональные и меняются.** Пререндерить (SSG) чужую заявку бессмысленно. SSR означал бы рендер на сервере на каждый запрос с проверкой сессии — лишний Node-runtime перед тем же API.
 - **Гидрация добавляет риски без пользы.** Даты и суммы форматируются по часовому поясу и локали (`Europe/Moscow`, `ru-RU`). Расхождение сервера и браузера — классический источник hydration mismatch. Демо-состояние живёт в URL и браузере.
-- **Отказоустойчивость.** SPA — статика на CDN. Если API упал, страница всё равно открывается и работает. С SSR она зависела бы от сервера.
+- **Отказоустойчивость.** SPA — статика. Если API упал, страница всё равно открывается и работает. С SSR она зависела бы от сервера.
 - **Nuxt без SSR (`ssr: false`)** для одной страницы — это файловый роутинг, авто-импорты и Nitro, которыми никто не пользуется. Лишний слой, который проверяющему и команде придётся понимать.
 
 Nuxt стоит брать, когда появятся публичные страницы с SEO или десятки маршрутов кабинета. Бэкенд при этом лучше держать отдельным сервисом с явным API, а не в `server/` того же Nuxt: так у фронта и сервера разные циклы деплоя и масштабирования.
@@ -127,44 +128,79 @@ apps/web/          кабинет покупателя (Vue)
   src/composables/ useOrder — загрузка, действия, переход в локальный режим
   src/components/  StatusPanel, OrderStepper, SummaryCard, ItemsSection, DemoBar…
   src/components/ui/ UI-кит: кнопка, вкладки-фильтр, уведомление, статус…
-apps/api/          Worker
-  src/app.ts       маршруты и валидация
-  src/service.ts   сценарии: просмотр, действие, идемпотентность, лимиты
-  src/repository.ts SQL
-  src/security.ts  сессии, CSRF, rate limit
-  migrations/      схема D1
+apps/api/          сервер
+  src/main.ts      запуск и остановка; app.ts — сборка приложения, config.ts — настройки
+  src/modules/orders/    application (сценарии, порты), infrastructure (SQL), http (маршруты)
+  src/modules/sessions/  токен, cookie, очистка
+  src/platform/    база, HTTP-обвязка, журнал
+  migrations/      схема PostgreSQL
+  test/            unit и integration
 e2e/               сценарии в браузере: с сервером и без него
 ```
 
 ## Локальный запуск
 
-Нужны Node.js 22 и pnpm (`corepack enable`). Аккаунт Cloudflare не нужен: D1 работает локально. Точную версию Node pnpm скачает сам.
+### Всё в Docker
+
+Нужен только Docker.
 
 ```bash
-pnpm install
-pnpm build          # интерфейс, его отдаёт Worker
-pnpm start          # http://localhost:8787 — всё вместе, как в продакшене
-
-pnpm dev            # разработка с горячей перезагрузкой: http://localhost:5173
-
-pnpm lint && pnpm typecheck && pnpm test
-pnpm exec playwright install chromium   # один раз
-pnpm test:e2e       # по собранной версии
+cp .env.example .env
+docker compose up --build --wait    # http://localhost:8787
+docker compose down                 # остановить; с ключом -v — вместе с базой
 ```
+
+Порядок такой: база → миграции отдельным шагом → приложение.
+
+### Разработка
+
+Нужны Docker (для базы), Node.js 22 и pnpm (`corepack enable`). Точную версию Node pnpm скачает сам.
+
+```bash
+cp .env.example .env
+pnpm install
+pnpm build          # интерфейс и сервер; без сборки интерфейса API не отдаст PDF счёта
+pnpm db:up          # PostgreSQL на порту 5433
+pnpm db:migrate     # схема и права
+
+pnpm dev            # с горячей перезагрузкой: http://localhost:5173
+pnpm start          # собранная версия, как в продакшене: http://localhost:8787
+```
+
+Приложение в Docker и `pnpm dev` занимают один порт 8787: перед разработкой остановите его — `docker compose stop app`.
+
+### Проверки
+
+```bash
+pnpm lint && pnpm typecheck && pnpm test    # нужна база: pnpm db:up
+pnpm exec playwright install chromium       # один раз
+pnpm test:e2e                               # по собранной версии
+```
+
+Тесты создают и удаляют свои базы `bc_test_*` и `bc_e2e_*`, данные разработки не трогают.
 
 ## Публикация
 
-**Основная версия — Cloudflare** (хватает бесплатного тарифа):
+Хостинг ещё не выбран. Ниже — воспроизводимый вариант для любого сервера с Docker, сам он пока нигде не развёрнут.
 
-1. `pnpm --filter @bc/api exec wrangler login`
-2. `pnpm --filter @bc/api exec wrangler d1 create buyer-cabinet` и вписать полученный `database_id` в `apps/api/wrangler.jsonc`.
-3. `pnpm run deploy` — сборка, миграции, публикация. Адрес: `https://buyer-cabinet.<аккаунт>.workers.dev`.
+1. Скопировать репозиторий на сервер, создать `.env` из `.env.example`. Заменить пароли и указать `PUBLIC_ORIGIN=https://<домен>`: без него действия со старых браузеров будут отклоняться.
+2. `docker compose up --build --wait`. Приложение и база слушают только `127.0.0.1`.
+3. Поставить перед приложением HTTPS-прокси. HTTPS обязателен: cookie сессии имеет флаг `Secure`. Пример для Caddy:
 
-Чтобы дальше это делал CI: добавить секреты `CLOUDFLARE_API_TOKEN` и `CLOUDFLARE_ACCOUNT_ID` и переменную `CLOUDFLARE_DEPLOY=true`.
+   ```
+   <домен> {
+     encode zstd gzip
+     reverse_proxy 127.0.0.1:8787
+   }
+   ```
 
-**Зеркало — GitHub Pages:** Settings → Pages → Source: **GitHub Actions**. Та же сборка с `VITE_API=off`. Нужно на случай, если сеть проверяющего замедляет Cloudflare.
+4. Указать в `.env` адрес, с которого прокси приходит к приложению, иначе все посетители разделят один лимит запросов. Для прокси на самом сервере это шлюз сети Docker: `docker network inspect buyer-cabinet_default -f '{{(index .IPAM.Config 0).Gateway}}'`. Записать его в `TRUSTED_PROXIES` и повторить `docker compose up -d`.
 
-Публикация идёт только после линтера, проверки типов и всех тестов (`.github/workflows/deploy.yml`).
+Обновление — та же команда из шага 2: миграции выполнятся до запуска новой версии.
+
+У хостинга с управляемым PostgreSQL нужен только образ: сначала `node dist/migrate.js` с `MIGRATION_DATABASE_URL`, затем обычный запуск с `DATABASE_URL`.
+
+**Зеркало — GitHub Pages:** Settings → Pages → Source: **GitHub Actions**. Та же сборка с `VITE_API=off`, заявка работает в браузере без сервера. Публикуется только после линтера, проверки типов и всех тестов (`.github/workflows/deploy.yml`).
 
 ## Ограничения прототипа
 
